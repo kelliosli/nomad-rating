@@ -80,7 +80,7 @@ export function Landing() {
         </section>
 
         <div className="sheet">
-          <section className="band" id="serve">
+          <section className="band band--split" id="serve">
             <div className="band__copy">
               <p className="eyebrow">{t.landing.s1Eyebrow}</p>
               <h2>
@@ -94,9 +94,12 @@ export function Landing() {
                 ))}
               </ul>
             </div>
+            <figure className="still">
+              <img src="/hall-chairs.jpg" alt={t.landing.stillHallAlt} width={1200} height={900} />
+            </figure>
           </section>
 
-          <section className="band" id="signup">
+          <section className="band band--split" id="signup">
             <div className="band__copy">
               <p className="eyebrow">{t.landing.s2Eyebrow}</p>
               <h2>
@@ -112,9 +115,27 @@ export function Landing() {
                 ))}
               </ol>
             </div>
+            <article className="card">
+              <div className="card__date">
+                <b>{t.landing.s1Chips[3]}</b>
+                <span>18:00</span>
+              </div>
+              <h3>{t.landing.s1Eyebrow}</h3>
+              <p className="card__club">{t.landing.s1Chips[0]}</p>
+              <div className="card__meta">
+                <span className="badge">{t.landing.s1Chips[1]}</span>
+                <span className="badge badge--ghost">{t.landing.s1Chips[2]}</span>
+              </div>
+              <div className="meter" aria-hidden="true">
+                <div style={{ width: '62%' }} />
+              </div>
+            </article>
           </section>
 
-          <section className="band" id="rating">
+          <section className="band band--split" id="rating">
+            <figure className="still">
+              <img src="/table-close.jpg" alt={t.landing.stillTableAlt} width={1200} height={900} />
+            </figure>
             <div className="band__copy">
               <p className="eyebrow">{t.landing.s3Eyebrow}</p>
               <h2>

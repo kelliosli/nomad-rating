@@ -653,6 +653,27 @@
   margin-top: 36px;
 }
 
+.landing .still {
+  margin: 0;
+}
+
+.landing .still img {
+  display: block;
+  width: 100%;
+  height: 320px;
+  object-fit: cover;
+  border-radius: 16px;
+}
+
+.landing .gate__copy .still {
+  margin-top: 28px;
+}
+
+.landing .gate__copy .still img {
+  height: 260px;
+  object-position: center 40%;
+}
+
 .landing .band--close .hero__actions {
   margin-top: 24px;
 }

@@ -1536,6 +1536,8 @@ export const en: Messages = {
     kicker: 'Rated table tennis in Kazakhstan',
     headline: 'A rating for every match in the hall',
     sceneAlt: 'An empty table in a club hall, one orange ball and a paddle on the near edge',
+    stillHallAlt: 'Three chairs facing a table in an empty hall',
+    stillTableAlt: 'Close view of a green table, an orange ball and a paddle',
     login: 'Log in',
     menu: 'Menu',
     chapters: ['Start', 'Serve', 'Sign-up', 'Rating', 'Call', 'Booking', 'Play'],

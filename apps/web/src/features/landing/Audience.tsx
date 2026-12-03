@@ -85,6 +85,9 @@ export function AudienceScreen({ audience, onChoose }: { audience: Audience | nu
           <div className="hero__actions">
             <OrganizerAction />
           </div>
+          <figure className="still">
+            <img src="/hall-chairs.jpg" alt={t.landing.stillHallAlt} width={1200} height={900} />
+          </figure>
         </div>
         <aside className="desk" aria-label={t.landing.s5Aria}>
           <p className="desk__label">
