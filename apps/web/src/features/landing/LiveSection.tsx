@@ -41,7 +41,7 @@ export const LiveSection = forwardRef<HTMLElement>(function LiveSection(_props, 
           <div>
             <p className="eyebrow">{m.landing.liveEyebrow}</p>
             <h2>
-              {m.landing.liveTitle} <em>{cities.find((c) => c.slug === city)?.name[locale] ?? ''}</em>
+              {m.landing.liveTitle} {cities.find((c) => c.slug === city)?.name[locale] ?? ''}
             </h2>
           </div>
           <div className="tabs" role="tablist" aria-label={m.landing.cityAria}>

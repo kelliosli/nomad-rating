@@ -1,4 +1,4 @@
-/* Product screens. Light palette of the manager-console design; the landing keeps its own dark tokens. */
+/* Product screens. Light console by default; dark uses the ink ramp in tokens.css. */
 
 .app {
   min-height: 100vh;
@@ -347,7 +347,7 @@
   border: 1px solid var(--line-strong);
   background: var(--surface);
   color: var(--text);
-  font-weight: 600;
+  font-weight: 500;
   font-size: 13px;
   cursor: pointer;
   white-space: nowrap;
@@ -409,7 +409,7 @@
 .panel {
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border-radius: var(--radius-lg);
   padding: 20px;
   display: grid;
   gap: 14px;
@@ -484,9 +484,9 @@
   white-space: nowrap;
 }
 .chip--holo {
-  color: var(--accent-on-soft);
-  background: var(--accent-soft);
-  border-color: transparent;
+  color: var(--text-2);
+  background: transparent;
+  border-color: var(--line);
 }
 .chip--ok {
   color: var(--ok);
@@ -510,6 +510,12 @@
   background: var(--ball);
   display: inline-block;
   flex: none;
+  animation: pulse 2s var(--ease-out) infinite;
+}
+@keyframes pulse {
+  50% {
+    opacity: 0.4;
+  }
 }
 .up {
   color: var(--ok);
@@ -580,7 +586,7 @@
   color: var(--text-2);
   font: inherit;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
   transition:
@@ -626,7 +632,7 @@
   height: 44px;
   padding: 0 18px;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--text-2);
   cursor: pointer;
   white-space: nowrap;
@@ -692,7 +698,7 @@
   color: var(--text-2);
   font: inherit;
   font-size: 13px;
-  font-weight: 650;
+  font-weight: 500;
   text-align: left;
   cursor: pointer;
   transition:
@@ -719,7 +725,7 @@
   border: 1.5px solid currentColor;
   font-style: normal;
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 500;
 }
 .steps button.is-invalid {
   border-color: var(--bad-line);
@@ -744,7 +750,7 @@
   align-items: center;
   gap: 8px;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--text-2);
   cursor: pointer;
   user-select: none;
@@ -775,7 +781,7 @@
   align-items: center;
   gap: 10px;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--text-2);
   cursor: pointer;
   user-select: none;
@@ -850,7 +856,6 @@
   height: 100%;
   border-radius: 4px;
   background: var(--text);
-  transition: width 160ms var(--ease-out);
 }
 
 /* The design frames a list in a bordered, rounded box with a page-coloured header row. */
@@ -868,7 +873,7 @@
   text-align: left;
   font-size: 12px;
   color: var(--text-2);
-  font-weight: 600;
+  font-weight: 500;
   padding: 10px 14px;
   background: var(--bg);
   white-space: nowrap;
@@ -999,7 +1004,7 @@
   color: var(--accent);
 }
 .empty {
-  padding: 18px;
+  padding: 16px;
   text-align: center;
   color: var(--text-2);
   font-size: 13px;
@@ -1009,14 +1014,7 @@
 .skeleton {
   min-height: 110px;
   border-radius: var(--radius);
-  background: linear-gradient(100deg, var(--surface-sunk) 30%, var(--surface-hover) 50%, var(--surface-sunk) 70%);
-  background-size: 200% 100%;
-  animation: sheen 1.4s linear infinite;
-}
-@keyframes sheen {
-  to {
-    background-position: -200% 0;
-  }
+  background: var(--surface-sunk);
 }
 @media (prefers-reduced-motion: reduce) {
   .skeleton,
@@ -1043,7 +1041,7 @@
   display: grid;
   gap: 6px;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--text-2);
   min-width: 0;
 }
@@ -1080,7 +1078,7 @@
 }
 .hero h1 em {
   font-style: normal;
-  color: var(--accent);
+  color: inherit;
 }
 .hero p {
   max-width: 56ch;
@@ -1190,7 +1188,7 @@
 .gm__table thead th {
   background: var(--surface-sunk);
   color: var(--text-2);
-  font-weight: 600;
+  font-weight: 500;
   padding: 8px 6px;
 }
 .gm__table .gm__no {
@@ -1202,7 +1200,7 @@
   min-width: 160px;
   padding: 6px 10px;
   text-align: left;
-  font-weight: 600;
+  font-weight: 500;
   white-space: nowrap;
 }
 .gm__table tbody .gm__name a {
@@ -1218,7 +1216,7 @@
 }
 .gm__table .gm__sum {
   width: 64px;
-  font-weight: 700;
+  font-weight: 500;
 }
 .gm__cell {
   height: 50px;
@@ -1253,13 +1251,12 @@
 .gm__live {
   display: inline-block;
   margin-right: 6px;
-  padding: 0 5px;
+  padding: 0 4px;
   border-radius: 4px;
   background: var(--rubber);
   color: #fff;
   font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
+  font-weight: 500;
 }
 
 .brk__head {
@@ -1286,7 +1283,7 @@
   padding-bottom: 6px;
   border-bottom: 1px solid var(--line);
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
 }
 .brk__cell {
   position: relative;
@@ -1358,7 +1355,7 @@
   text-align: right;
 }
 .brk__side.is-win {
-  font-weight: 700;
+  font-weight: 500;
 }
 .brk__side.is-lost,
 .brk__side.is-tbd {
@@ -1392,7 +1389,7 @@
   border-radius: 50%;
   font-style: normal;
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 500;
   background: var(--surface-sunk);
   border: 1px solid var(--line);
   color: var(--text-2);
@@ -1482,7 +1479,7 @@
   display: grid;
   place-items: center;
   font-family: var(--font-display);
-  font-weight: 800;
+  font-weight: 500;
   font-size: clamp(20px, 4vw, 34px);
   color: var(--accent);
   background: var(--accent-soft);
@@ -1499,7 +1496,7 @@
   display: inline-grid;
   place-items: center;
   font-family: var(--font-display);
-  font-weight: 800;
+  font-weight: 500;
   color: var(--accent);
   background: var(--accent-soft);
 }
@@ -1651,7 +1648,7 @@
   border: 1px solid var(--ok-line);
   background: var(--ok-soft);
   color: var(--ok);
-  font-weight: 650;
+  font-weight: 500;
   cursor: pointer;
   font-family: var(--font-mono);
   font-size: 13px;
@@ -1670,7 +1667,7 @@
   background: var(--accent);
   border-color: var(--accent);
   color: var(--accent-ink);
-  font-weight: 700;
+  font-weight: 500;
 }
 .total {
   display: flex;
@@ -1716,7 +1713,7 @@
 .desk__label {
   padding: 10px 8px;
   border-top: 1px solid var(--line);
-  font-weight: 700;
+  font-weight: 500;
   color: var(--text-2);
 }
 .desk__lane {
@@ -1778,7 +1775,6 @@
   place-items: center;
   padding: 16px;
   background: var(--scrim);
-  backdrop-filter: blur(4px);
   animation: fade-in 0.18s ease both;
 }
 @keyframes fade-in {
@@ -1932,7 +1928,7 @@
   padding: 0;
   background: none;
   color: var(--accent);
-  font-weight: 650;
+  font-weight: 500;
   cursor: pointer;
 }
 .linkbtn:hover {
@@ -1940,13 +1936,13 @@
 }
 .chip--mark {
   padding: 0 6px;
-  font-weight: 700;
+  font-weight: 500;
 }
 .note--call {
   border-color: var(--ball);
   background: var(--warn-soft);
   color: var(--warn);
-  font-weight: 700;
+  font-weight: 500;
 }
 
 /* --- conduct, live, check-in, call popup --- */
@@ -1965,12 +1961,13 @@
   background: var(--surface);
 }
 .tablecard--called {
-  border-color: var(--ball);
-  background: var(--warn-soft);
+  border-color: var(--line-strong);
+  box-shadow: inset 3px 0 0 var(--ball);
 }
 .tablecard--playing {
-  border-color: var(--ok-line);
-  background: var(--ok-soft);
+  background: var(--surface-hover);
+  border-color: var(--line-strong);
+  box-shadow: inset 3px 0 0 var(--accent);
 }
 .conduct-board {
   display: grid;
@@ -2076,7 +2073,7 @@
 .tablepick .button {
   min-height: 56px;
   font-size: 20px;
-  font-weight: 700;
+  font-weight: 500;
 }
 @media (max-width: 1279px) {
   .conduct-board {
@@ -2208,7 +2205,7 @@
   color: var(--accent-ink);
   font-style: normal;
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 500;
 }
 .ctor__stage {
   display: grid;
@@ -2327,7 +2324,7 @@
 .callpop__table {
   font-family: var(--font-display);
   font-size: 32px;
-  font-weight: 800;
+  font-weight: 500;
   color: var(--ball);
 }
 .live .live__pair {
@@ -2468,8 +2465,7 @@
   padding: 14px clamp(16px, 2vw, 22px);
   border-top: 1px solid var(--line);
   border-radius: 0 0 var(--radius) var(--radius);
-  background: var(--bar-bg);
-  backdrop-filter: blur(8px);
+  background: var(--surface);
 }
 
 /* Brackets −2, swaps, group cells (T-5…T-10) */

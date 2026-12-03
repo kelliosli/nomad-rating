@@ -38,12 +38,6 @@ export function RatingChart({ points }: { points: RatingPoint[] }) {
         {p.delta != null && ` (${signed(Math.round(p.delta))})`}
       </p>
       <svg className="chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={t.misc.ratingChart} onPointerMove={onMove} onPointerLeave={() => setHover(null)}>
-        <defs>
-          <linearGradient id="rating-fill" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="var(--accent)" stopOpacity="0.16" />
-            <stop offset="1" stopColor="var(--accent)" stopOpacity="0" />
-          </linearGradient>
-        </defs>
         {ticks.map((v) => (
           <g key={v}>
             <line x1={PAD.l} x2={W - PAD.r} y1={y(v)} y2={y(v)} stroke="var(--line)" />
@@ -58,10 +52,9 @@ export function RatingChart({ points }: { points: RatingPoint[] }) {
         <text x={W - PAD.r} y={H - 6} textAnchor="end">
           {formatDateShort(points[points.length - 1]!.date)}
         </text>
-        <path d={`${line} L${x(t1)},${H - PAD.b} L${x(t0)},${H - PAD.b} Z`} fill="url(#rating-fill)" />
-        <path d={line} fill="none" stroke="var(--accent)" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+        <path d={line} fill="none" stroke="var(--text-3)" strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round" />
         <line x1={x(times[active]!)} x2={x(times[active]!)} y1={PAD.t} y2={H - PAD.b} stroke="var(--line-strong)" strokeDasharray="3 3" />
-        <circle cx={x(times[active]!)} cy={y(p.rating)} r="5" fill="var(--surface)" stroke="var(--accent)" strokeWidth="2" />
+        <circle cx={x(times[active]!)} cy={y(p.rating)} r="4.5" fill="var(--ball)" />
       </svg>
     </div>
   )
