@@ -47,7 +47,7 @@ export function AppShell() {
         <div className="topbar__in" ref={barRef}>
           <Link className="logo" to="/" aria-label="Nomad">
             <i />
-            NOMAD
+            Nomad
           </Link>
           <nav className="mainnav" aria-label={t.common.sections}>
             <NavLink to="/home">{t.nav.home}</NavLink>
@@ -99,7 +99,7 @@ export function AppShell() {
                 </button>
               </>
             ) : (
-              <Link className="button button--sm button--primary" to="/login">
+              <Link className="button button--sm button--ghost" to="/login">
                 {t.nav.login}
               </Link>
             )}

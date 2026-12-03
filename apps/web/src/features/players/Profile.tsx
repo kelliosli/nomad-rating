@@ -101,7 +101,7 @@ export function Profile() {
                   <div className="facts">
                     <div className="fact stat">
                       <span>{t.p.rating}</span>
-                      <b style={{ color: 'var(--holo)' }}>{r.rating ?? '—'}</b>
+                      <b className="is-key">{r.rating ?? '—'}</b>
                     </div>
                     <div className="fact stat">
                       <span>{t.p.max}</span>

@@ -13,9 +13,9 @@
 .app h2,
 .app h3 {
   font-family: var(--font-display);
-  font-weight: 800;
+  font-weight: 500;
   line-height: 1.18;
-  letter-spacing: -0.01em;
+  letter-spacing: 0;
   margin: 0;
   text-wrap: balance;
 }
@@ -24,11 +24,9 @@
 }
 .app h2 {
   font-size: 17px;
-  font-weight: 700;
 }
 .app h3 {
   font-size: 15px;
-  font-weight: 700;
 }
 .app p {
   margin: 0;
@@ -167,9 +165,9 @@
   align-items: center;
   gap: 10px;
   font-family: var(--font-display);
-  font-weight: 800;
-  letter-spacing: 0.12em;
-  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0;
+  font-size: 16px;
 }
 .logo i {
   width: 12px;
@@ -279,11 +277,11 @@
   font-variant-numeric: tabular-nums;
 }
 .kicker {
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--accent);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--text-3);
 }
 .crumb {
   font-size: 13px;
@@ -442,12 +440,12 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 3px 10px;
-  border-radius: 999px;
+  padding: 2px 8px;
+  border-radius: 6px;
   border: 1px solid var(--line-strong);
   background: var(--surface-sunk);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--text-2);
   white-space: nowrap;
 }
@@ -472,24 +470,20 @@
   border-color: var(--bad-line);
 }
 .dot {
-  width: 7px;
-  height: 7px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
-  background: currentColor;
-  animation: pulse 2s ease-in-out infinite;
-}
-@keyframes pulse {
-  50% {
-    opacity: 0.35;
-  }
+  background: var(--ball);
+  display: inline-block;
+  flex: none;
 }
 .up {
   color: var(--ok);
-  font-weight: 700;
+  font-weight: 500;
 }
 .down {
   color: var(--bad);
-  font-weight: 700;
+  font-weight: 500;
 }
 .zone--up td {
   background: var(--ok-soft);
@@ -517,10 +511,10 @@
 .seg button {
   border: 0;
   background: none;
-  padding: 6px 14px;
-  border-radius: 7px;
+  padding: 4px 12px;
+  border-radius: 4px;
   font-size: 13px;
-  font-weight: 650;
+  font-weight: 500;
   color: var(--text-2);
   cursor: pointer;
   white-space: nowrap;
@@ -790,15 +784,10 @@
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--surface);
-  transition:
-    border-color 0.18s,
-    box-shadow 0.18s,
-    transform 0.25s var(--ease-out);
+  transition: border-color 160ms var(--ease-out);
 }
 .tcard:hover {
   border-color: var(--line-strong);
-  box-shadow: var(--shadow-2);
-  transform: translateY(-2px);
 }
 .tcard--past {
   opacity: 0.72;
@@ -811,15 +800,14 @@
   justify-content: space-between;
   font-family: var(--font-mono);
   font-size: 12px;
-  color: var(--accent);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+  color: var(--text-3);
+  letter-spacing: 0;
 }
 .tcard h3 {
   font-size: 16px;
 }
 .meter {
-  height: 5px;
+  height: 4px;
   border-radius: 4px;
   background: var(--surface-hover);
   overflow: hidden;
@@ -827,11 +815,8 @@
 .meter div {
   height: 100%;
   border-radius: 4px;
-  background: var(--accent);
-  transition: width 0.4s var(--ease-out);
-}
-.meter--full div {
-  background: var(--ball);
+  background: var(--text);
+  transition: width 160ms var(--ease-out);
 }
 
 /* The design frames a list in a bordered, rounded box with a page-coloured header row. */
@@ -864,6 +849,9 @@
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+.table b {
+  font-weight: 500;
 }
 .table a:hover {
   color: var(--accent);
@@ -899,19 +887,22 @@
   gap: 2px;
 }
 .fact span {
-  font-size: 12px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  font-weight: 700;
-  color: var(--text-2);
+  font-size: 13px;
+  letter-spacing: 0;
+  font-weight: 400;
+  color: var(--text-3);
 }
 .fact b {
   font-size: 15px;
-  font-weight: 700;
+  font-weight: 500;
 }
 .stat b {
   font-family: var(--font-display);
   font-size: clamp(20px, 2.6vw, 28px);
+  font-weight: 500;
+}
+.stat b.is-key {
+  color: var(--accent);
 }
 /* Stat tiles of the manager console. */
 .tiles {
@@ -933,7 +924,7 @@
 .tile b {
   font-family: var(--font-display);
   font-size: 22px;
-  font-weight: 800;
+  font-weight: 500;
   line-height: 1.1;
 }
 .tile--ok b {
@@ -1039,9 +1030,8 @@
 .app legend {
   padding: 0 6px;
   font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-weight: 500;
+  letter-spacing: 0;
   color: var(--text-3);
 }
 
@@ -1355,9 +1345,7 @@
   text-overflow: ellipsis;
 }
 .brk__title {
-  bottom: calc(100% + 3px);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  bottom: calc(100% + 4px);
 }
 .brk__meta {
   top: calc(100% + 3px);
@@ -1407,9 +1395,8 @@
 .brk__sub > h4 {
   margin: 0 0 8px;
   font-size: 11px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  font-weight: 500;
+  letter-spacing: 0;
   color: var(--text-2);
 }
 @media (max-width: 640px) {

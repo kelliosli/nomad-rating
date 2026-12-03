@@ -121,7 +121,7 @@ function AllView({ rows }: { rows: Card[] }) {
       )}
       <div className="row row--between">
         <h2>
-          <span className="dot" style={{ display: 'inline-block', marginRight: 8, color: 'var(--accent)' }} />
+          <span className="dot" style={{ marginRight: 8 }} />
           {t.t.nowLine}
         </h2>
         {showPast && <span className="small muted">{t.t.allHint}</span>}
