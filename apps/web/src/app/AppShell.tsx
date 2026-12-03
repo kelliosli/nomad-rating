@@ -90,7 +90,7 @@ export function AppShell() {
                   {me.player ? `${me.player.first_name} ${me.player.last_name}` : me.user.email}
                 </span>
                 <button
-                  className="button button--sm"
+                  className="toplink"
                   onClick={() => {
                     void logout().then(() => navigate('/home'))
                   }}
@@ -99,7 +99,7 @@ export function AppShell() {
                 </button>
               </>
             ) : (
-              <Link className="button button--sm button--ghost" to="/login">
+              <Link className="toplink" to="/login">
                 {t.nav.login}
               </Link>
             )}
