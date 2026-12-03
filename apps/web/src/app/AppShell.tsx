@@ -50,15 +50,9 @@ export function AppShell() {
             Nomad
           </Link>
           <nav className="mainnav" aria-label={t.common.sections}>
-            <NavLink to="/home">{t.nav.home}</NavLink>
             <NavLink to="/tournaments">{t.nav.tournaments}</NavLink>
             <NavLink to="/rating">{t.nav.rating}</NavLink>
             <NavLink to="/clubs">{t.nav.clubs}</NavLink>
-            <NavLink to="/booking">{t.bookIdx.nav}</NavLink>
-            <NavLink to="/leagues">{t.leagues.title}</NavLink>
-            {me.player && <NavLink to="/me">{t.nav.cabinet}</NavLink>}
-            {me.clubs.length > 0 && <NavLink to="/manage">{t.nav.manage}</NavLink>}
-            {me.user?.role === 'admin' && <NavLink to="/admin">{t.admin.title}</NavLink>}
           </nav>
           <div className="topbar__right">
             <NotificationBell />
@@ -84,11 +78,25 @@ export function AppShell() {
                 ))}
               </select>
             )}
+            {me.clubs.length > 0 && (
+              <Link className="toplink" to="/manage">
+                {t.nav.manage}
+              </Link>
+            )}
+            {me.user?.role === 'admin' && (
+              <Link className="toplink" to="/admin">
+                {t.admin.title}
+              </Link>
+            )}
             {me.user ? (
               <>
-                <span className="usertag">
-                  {me.player ? `${me.player.first_name} ${me.player.last_name}` : me.user.email}
-                </span>
+                {me.player ? (
+                  <Link className="usertag" to="/me">
+                    {me.player.first_name} {me.player.last_name}
+                  </Link>
+                ) : (
+                  <span className="usertag">{me.user.email}</span>
+                )}
                 <button
                   className="toplink"
                   onClick={() => {

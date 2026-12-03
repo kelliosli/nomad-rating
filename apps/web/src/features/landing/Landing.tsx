@@ -1,16 +1,21 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
+import { useSession } from '../../app/auth.tsx'
 import { t } from '../../i18n/index.ts'
+import { AudienceScreen, loginPath, useAudience } from './Audience.tsx'
 import { LiveSection } from './LiveSection.tsx'
 import { LangSelect } from '../../ui/Lang.tsx'
 import './landing.css'
 
 export function Landing() {
   const [menu, setMenu] = useState(false)
+  const { audience, choose } = useAudience()
+  const { me } = useSession()
   const close = () => setMenu(false)
+  const mode = audience === 'player' ? 'is-player' : audience === 'organizer' ? 'is-organizer' : 'is-choosing'
 
   return (
-    <div className="landing">
+    <div className={`landing ${mode}`}>
       <header className={`hud${menu ? ' is-open' : ''}`}>
         <a className="hud__logo" href="#top" aria-label={t.landing.toStart}>
           <span className="hud__mark" aria-hidden="true" />
@@ -29,9 +34,13 @@ export function Landing() {
           <Link to="/tournaments">{t.nav.tournaments}</Link>
           <Link to="/rating">{t.nav.rating}</Link>
           <Link to="/clubs">{t.nav.clubs}</Link>
-          <Link to="/booking">{t.landing.navBooking}</Link>
         </nav>
-        <Link className="hud__login" to="/login" onClick={close}>
+        {audience && (
+          <button type="button" className="hud__switch" onClick={() => choose(audience === 'player' ? 'organizer' : 'player')}>
+            {audience === 'player' ? t.landing.switchToOrganizer : t.landing.switchToPlayer}
+          </button>
+        )}
+        <Link className="hud__login" to={loginPath(audience, me.clubs.length > 0)} onClick={close}>
           {t.landing.login}
         </Link>
         <div className="hud__lang">
@@ -40,6 +49,7 @@ export function Landing() {
       </header>
 
       <main id="top">
+        <AudienceScreen audience={audience} onChoose={choose} />
         <section className="hero">
           <div className="hero__scene">
             <img src="/hall.webp" alt={t.landing.sceneAlt} width={1280} height={720} fetchPriority="high" />
@@ -51,9 +61,6 @@ export function Landing() {
             <div className="hero__actions">
               <Link className="btn btn--primary" to="/tournaments">
                 {t.landing.findTournament}
-              </Link>
-              <Link className="btn" to="/clubs">
-                {t.landing.bookTable}
               </Link>
             </div>
           </div>
@@ -73,7 +80,7 @@ export function Landing() {
         </section>
 
         <div className="sheet">
-          <section className="band" id="serve">
+          <section className="band band--split" id="serve">
             <div className="band__copy">
               <p className="eyebrow">{t.landing.s1Eyebrow}</p>
               <h2>
@@ -87,9 +94,12 @@ export function Landing() {
                 ))}
               </ul>
             </div>
+            <figure className="still">
+              <img src="/hall-chairs.jpg" alt={t.landing.stillHallAlt} width={1200} height={900} />
+            </figure>
           </section>
 
-          <section className="band" id="signup">
+          <section className="band band--split" id="signup">
             <div className="band__copy">
               <p className="eyebrow">{t.landing.s2Eyebrow}</p>
               <h2>
@@ -105,9 +115,27 @@ export function Landing() {
                 ))}
               </ol>
             </div>
+            <article className="card">
+              <div className="card__date">
+                <b>{t.landing.s1Chips[3]}</b>
+                <span>18:00</span>
+              </div>
+              <h3>{t.landing.s1Eyebrow}</h3>
+              <p className="card__club">{t.landing.s1Chips[0]}</p>
+              <div className="card__meta">
+                <span className="badge">{t.landing.s1Chips[1]}</span>
+                <span className="badge badge--ghost">{t.landing.s1Chips[2]}</span>
+              </div>
+              <div className="meter" aria-hidden="true">
+                <div style={{ width: '62%' }} />
+              </div>
+            </article>
           </section>
 
-          <section className="band" id="rating">
+          <section className="band band--split" id="rating">
+            <figure className="still">
+              <img src="/table-close.jpg" alt={t.landing.stillTableAlt} width={1200} height={900} />
+            </figure>
             <div className="band__copy">
               <p className="eyebrow">{t.landing.s3Eyebrow}</p>
               <h2>
@@ -205,9 +233,6 @@ export function Landing() {
               <div className="hero__actions">
                 <Link className="btn btn--primary" to="/tournaments">
                   {t.landing.s6Tournaments}
-                </Link>
-                <Link className="btn" to="/clubs">
-                  {t.landing.s6Clubs}
                 </Link>
               </div>
             </div>

@@ -18,14 +18,6 @@ export function Home() {
           {t.home.titleA} <em>{t.home.titleB}</em>
         </h1>
         <p>{t.home.lead}</p>
-        <div className="row">
-          <Link className="button button--primary" to="/tournaments">
-            {t.home.allTournaments}
-          </Link>
-          <Link className="button" to="/clubs">
-            {t.c.book}
-          </Link>
-        </div>
       </section>
       <section className="panel stack">
         <h2>{t.home.findPlayer}</h2>

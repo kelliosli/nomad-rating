@@ -74,6 +74,7 @@
 
 .landing .hud__nav a,
 .landing .hud__login,
+.landing .hud__switch,
 .landing .hud__menu {
   display: inline-flex;
   align-items: center;
@@ -95,16 +96,31 @@
 
 .landing .hud__nav a:hover,
 .landing .hud__login:hover,
+.landing .hud__switch:hover,
 .landing .hud__menu:hover {
   background: var(--surface-hover);
   color: var(--text);
 }
 
+.landing .hud__switch,
 .landing .hud__login {
+  flex-shrink: 0;
   margin-left: auto;
+  white-space: nowrap;
+}
+
+.landing .hud__switch + .hud__login {
+  margin-left: 0;
 }
 
 .landing .hud__menu {
+  display: none;
+}
+
+.landing:not(.is-player) .hero,
+.landing:not(.is-player) .sheet,
+.landing:not(.is-player) .live,
+.landing.is-choosing .hud__nav {
   display: none;
 }
 
@@ -338,6 +354,242 @@
   font-size: 14px;
 }
 
+.landing .gate {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 32px;
+  min-height: calc(100svh - 64px);
+  padding: 80px max(32px, calc((100% - 1120px) / 2)) 64px;
+}
+
+.landing .gate__copy {
+  width: min(640px, 100%);
+}
+
+.landing .gate h1 {
+  margin: 0;
+  max-width: 14em;
+  font-family: var(--font-display);
+  font-size: 48px;
+  font-weight: 500;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+
+.landing .gate__lead {
+  margin: 16px 0 0;
+  max-width: 38rem;
+  color: var(--text-2);
+  font-size: 18px;
+  line-height: 1.55;
+}
+
+.landing .gate--desk {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 420px);
+  align-items: start;
+  gap: 48px;
+}
+
+.landing .gate__doors {
+  display: grid;
+  grid-template-columns: 1.4fr 0.8fr;
+  gap: 16px;
+  width: min(1120px, 100%);
+}
+
+.landing .gate__door {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: 16px;
+  background: var(--surface);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 160ms var(--ease),
+    background 160ms var(--ease);
+}
+
+.landing .gate__door:hover {
+  border-color: var(--text-3);
+}
+
+.landing .gate__door:focus-visible,
+.landing .hud__switch:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.landing .gate__door-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 20px 24px 24px;
+}
+
+.landing .gate__door b {
+  font-family: var(--font-display);
+  font-size: 28px;
+  font-weight: 500;
+  line-height: 1.15;
+}
+
+.landing .gate__door-body > span {
+  color: var(--text-2);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.landing .gate__photo {
+  position: relative;
+  display: block;
+  height: 220px;
+}
+
+.landing .gate__photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 82% 64%;
+}
+
+.landing .gate__score {
+  position: absolute;
+  left: 16px;
+  bottom: 16px;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.landing .gate__score b {
+  color: var(--accent);
+  font-size: 28px;
+  line-height: 1;
+}
+
+.landing .gate__score span {
+  color: var(--text-2);
+  font-size: 14px;
+}
+
+.landing .gate__door--club {
+  justify-content: space-between;
+  padding: 20px;
+  background: #1c3d32;
+  border-color: #1c3d32;
+  color: #f6f3ec;
+}
+
+.landing .gate__door--club:hover {
+  background: #245242;
+  border-color: #245242;
+}
+
+.landing .gate__door--club .gate__door-body {
+  padding: 20px 4px 4px;
+}
+
+.landing .gate__door--club .gate__door-body > span {
+  color: #d7cfc3;
+}
+
+.landing .gate__tables {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.landing .gate__tables i {
+  display: grid;
+  place-items: center;
+  height: 64px;
+  border-radius: 10px 10px 14px 14px;
+  background: #2d6b50;
+  color: #e7f6ee;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-style: normal;
+}
+
+.landing .gate__tables i.is-busy {
+  background: #163328;
+  color: #7eaa96;
+}
+
+.landing .gate__tables i.is-live {
+  background: var(--ball);
+  color: #1f1b16;
+}
+
+.landing .desk {
+  display: grid;
+  gap: 12px;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgba(31, 27, 22, 0.06);
+}
+
+.landing .desk p {
+  margin: 0;
+}
+
+.landing .desk__label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-3);
+  font-size: 13px;
+}
+
+.landing .desk__table {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.landing .desk__table b {
+  color: var(--accent);
+  font-family: var(--font-display);
+  font-size: 72px;
+  font-weight: 500;
+  line-height: 0.85;
+}
+
+.landing .desk__table span {
+  color: var(--text-2);
+  font-size: 16px;
+}
+
+.landing .desk__who {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 500;
+}
+
+.landing .desk__stage {
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.landing .desk .slots {
+  margin-top: 8px;
+}
+
 .landing .eyebrow {
   margin: 0 0 12px;
   color: var(--text-3);
@@ -399,6 +651,27 @@
 
 .landing .band--split > :last-child {
   margin-top: 36px;
+}
+
+.landing .still {
+  margin: 0;
+}
+
+.landing .still img {
+  display: block;
+  width: 100%;
+  height: 320px;
+  object-fit: cover;
+  border-radius: 16px;
+}
+
+.landing .gate__copy .still {
+  margin-top: 28px;
+}
+
+.landing .gate__copy .still img {
+  height: 260px;
+  object-position: center 40%;
 }
 
 .landing .band--close .hero__actions {
@@ -900,8 +1173,13 @@
     padding: 0 12px;
   }
 
+  .landing .hud__switch,
   .landing .hud__login {
     margin-left: 0;
+  }
+
+  .landing.is-choosing .hud__login {
+    margin-left: auto;
   }
 
   .landing .hud__nav {
@@ -923,18 +1201,52 @@
     display: flex;
   }
 
+  .landing.is-choosing .hud__nav,
+  .landing.is-choosing .hud.is-open .hud__nav,
+  .landing.is-choosing .hud__menu {
+    display: none;
+  }
+
   .landing .hud__nav a {
     height: 40px;
   }
 
   .landing .cards,
   .landing .live__grid,
-  .landing .band--split {
+  .landing .band--split,
+  .landing .gate--desk,
+  .landing .gate__doors {
     grid-template-columns: 1fr;
   }
 }
 
 @media (max-width: 760px) {
+  .landing .gate {
+    min-height: 0;
+    padding: 32px 24px 48px;
+  }
+
+  .landing .gate h1 {
+    font-size: 36px;
+  }
+
+  .landing .gate__photo {
+    height: 160px;
+  }
+
+  .landing .desk__table b {
+    font-size: 56px;
+  }
+
+  .landing .desk .slots {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+
+  .landing .desk .slot {
+    padding: 0 2px;
+    font-size: 12px;
+  }
+
   .landing .hero {
     min-height: 0;
     padding: 32px 24px 0;
