@@ -1,16 +1,21 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
+import { useSession } from '../../app/auth.tsx'
 import { t } from '../../i18n/index.ts'
+import { AudienceScreen, loginPath, useAudience } from './Audience.tsx'
 import { LiveSection } from './LiveSection.tsx'
 import { LangSelect } from '../../ui/Lang.tsx'
 import './landing.css'
 
 export function Landing() {
   const [menu, setMenu] = useState(false)
+  const { audience, choose } = useAudience()
+  const { me } = useSession()
   const close = () => setMenu(false)
+  const mode = audience === 'player' ? 'is-player' : audience === 'organizer' ? 'is-organizer' : 'is-choosing'
 
   return (
-    <div className="landing">
+    <div className={`landing ${mode}`}>
       <header className={`hud${menu ? ' is-open' : ''}`}>
         <a className="hud__logo" href="#top" aria-label={t.landing.toStart}>
           <span className="hud__mark" aria-hidden="true" />
@@ -29,9 +34,13 @@ export function Landing() {
           <Link to="/tournaments">{t.nav.tournaments}</Link>
           <Link to="/rating">{t.nav.rating}</Link>
           <Link to="/clubs">{t.nav.clubs}</Link>
-          <Link to="/booking">{t.landing.navBooking}</Link>
         </nav>
-        <Link className="hud__login" to="/login" onClick={close}>
+        {audience && (
+          <button type="button" className="hud__switch" onClick={() => choose(audience === 'player' ? 'organizer' : 'player')}>
+            {audience === 'player' ? t.landing.switchToOrganizer : t.landing.switchToPlayer}
+          </button>
+        )}
+        <Link className="hud__login" to={loginPath(audience, me.clubs.length > 0)} onClick={close}>
           {t.landing.login}
         </Link>
         <div className="hud__lang">
@@ -40,6 +49,7 @@ export function Landing() {
       </header>
 
       <main id="top">
+        <AudienceScreen audience={audience} onChoose={choose} />
         <section className="hero">
           <div className="hero__scene">
             <img src="/hall.webp" alt={t.landing.sceneAlt} width={1280} height={720} fetchPriority="high" />
@@ -51,9 +61,6 @@ export function Landing() {
             <div className="hero__actions">
               <Link className="btn btn--primary" to="/tournaments">
                 {t.landing.findTournament}
-              </Link>
-              <Link className="btn" to="/clubs">
-                {t.landing.bookTable}
               </Link>
             </div>
           </div>
@@ -205,9 +212,6 @@ export function Landing() {
               <div className="hero__actions">
                 <Link className="btn btn--primary" to="/tournaments">
                   {t.landing.s6Tournaments}
-                </Link>
-                <Link className="btn" to="/clubs">
-                  {t.landing.s6Clubs}
                 </Link>
               </div>
             </div>
