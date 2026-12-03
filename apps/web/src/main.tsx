@@ -1,6 +1,3 @@
-import '@fontsource/unbounded/400.css'
-import '@fontsource/unbounded/700.css'
-import '@fontsource/unbounded/900.css'
 import '@fontsource-variable/inter'
 import '@fontsource-variable/manrope'
 import '@fontsource/jetbrains-mono/400.css'

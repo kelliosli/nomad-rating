@@ -40,8 +40,8 @@ export function RatingChart({ points }: { points: RatingPoint[] }) {
       <svg className="chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={t.misc.ratingChart} onPointerMove={onMove} onPointerLeave={() => setHover(null)}>
         <defs>
           <linearGradient id="rating-fill" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#5ef2ff" stopOpacity="0.28" />
-            <stop offset="1" stopColor="#5ef2ff" stopOpacity="0" />
+            <stop offset="0" stopColor="var(--accent)" stopOpacity="0.16" />
+            <stop offset="1" stopColor="var(--accent)" stopOpacity="0" />
           </linearGradient>
         </defs>
         {ticks.map((v) => (
