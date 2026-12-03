@@ -11,18 +11,10 @@ html {
   background: var(--bg);
 }
 
-html.lenis,
-html.lenis body {
-  height: auto;
-}
-.lenis.lenis-smooth {
-  scroll-behavior: auto !important;
-}
-
-/* The scroll landing keeps the dark palette, so the page behind it must not flash white on overscroll. */
+/* The landing is a light hall. Match overscroll to that page, whatever theme the app last used. */
 html:has(.landing),
 body:has(.landing) {
-  background: #03050b;
+  background: #f6f3ec;
 }
 
 body {
