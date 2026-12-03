@@ -1608,7 +1608,6 @@ export const en: Messages = {
     orgKicker: 'Club',
     orgTitle: 'Club panel',
     orgLead: 'Tournaments, player entry and table booking. After you apply, an administrator reviews the club.',
-    orgPoints: ['Tournaments and running them', 'Players and entry', 'Tables and booking'],
     orgCreate: 'Create a club',
     orgOpen: 'Open the panel',
     orgRegister: 'Register a club',

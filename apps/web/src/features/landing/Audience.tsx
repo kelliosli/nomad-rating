@@ -56,24 +56,55 @@ function OrganizerAction() {
   )
 }
 
+const TABLES = [
+  ['1', ''],
+  ['2', 'is-busy'],
+  ['3', ''],
+  ['4', 'is-busy'],
+  ['5', 'is-live'],
+  ['6', ''],
+] as const
+
+const SLOTS = [
+  ['18:00', 'busy'],
+  ['19:00', 'free'],
+  ['20:00', 'picked'],
+  ['21:00', 'free'],
+  ['22:00', 'busy'],
+] as const
+
 export function AudienceScreen({ audience, onChoose }: { audience: Audience | null; onChoose: (next: Audience) => void }) {
   if (audience === 'player') return null
   if (audience === 'organizer') {
     return (
-      <section className="gate">
+      <section className="gate gate--desk">
         <div className="gate__copy">
           <p className="eyebrow">{t.landing.orgKicker}</p>
           <h1>{t.landing.orgTitle}</h1>
           <p className="gate__lead">{t.landing.orgLead}</p>
-          <ul className="gate__points">
-            {t.landing.orgPoints.map((point) => (
-              <li key={point}>{point}</li>
-            ))}
-          </ul>
           <div className="hero__actions">
             <OrganizerAction />
           </div>
         </div>
+        <aside className="desk" aria-label={t.landing.s5Aria}>
+          <p className="desk__label">
+            <span className="dot" />
+            {t.landing.s4Head}
+          </p>
+          <p className="desk__table">
+            <b>5</b>
+            <span>{t.landing.s4Table}</span>
+          </p>
+          <p className="desk__who">{t.landing.s4OpponentValue}</p>
+          <p className="desk__stage">{t.landing.s4StageValue}</p>
+          <div className="slots" aria-hidden="true">
+            {SLOTS.map(([time, kind]) => (
+              <span key={time} className={`slot slot--${kind}`}>
+                {time}
+              </span>
+            ))}
+          </div>
+        </aside>
       </section>
     )
   }
@@ -84,13 +115,31 @@ export function AudienceScreen({ audience, onChoose }: { audience: Audience | nu
         <h1 id="audience-title">{t.landing.gateTitle}</h1>
       </div>
       <div className="gate__doors">
-        <button type="button" className="gate__door" onClick={() => onChoose('player')}>
-          <b>{t.landing.playerDoor}</b>
-          <span>{t.landing.playerDoorText}</span>
+        <button type="button" className="gate__door gate__door--play" onClick={() => onChoose('player')}>
+          <span className="gate__photo" aria-hidden="true">
+            <img src="/hall.webp" alt="" width={1280} height={720} />
+            <span className="gate__score">
+              <b>+18</b>
+              <span>{t.landing.s3Stronger}</span>
+            </span>
+          </span>
+          <span className="gate__door-body">
+            <b>{t.landing.playerDoor}</b>
+            <span>{t.landing.playerDoorText}</span>
+          </span>
         </button>
-        <button type="button" className="gate__door" onClick={() => onChoose('organizer')}>
-          <b>{t.landing.organizerDoor}</b>
-          <span>{t.landing.organizerDoorText}</span>
+        <button type="button" className="gate__door gate__door--club" onClick={() => onChoose('organizer')}>
+          <span className="gate__tables" aria-hidden="true">
+            {TABLES.map(([n, kind]) => (
+              <i key={n} className={kind}>
+                {n}
+              </i>
+            ))}
+          </span>
+          <span className="gate__door-body">
+            <b>{t.landing.organizerDoor}</b>
+            <span>{t.landing.organizerDoorText}</span>
+          </span>
         </button>
       </div>
     </section>
