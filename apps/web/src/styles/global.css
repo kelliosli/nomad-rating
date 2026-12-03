@@ -40,12 +40,12 @@ button {
 }
 
 ::selection {
-  background: var(--holo);
-  color: var(--bg);
+  background: var(--accent);
+  color: var(--accent-ink);
 }
 
 :focus-visible {
-  outline: 2px solid var(--holo);
+  outline: 2px solid var(--accent);
   outline-offset: 3px;
   border-radius: 6px;
 }

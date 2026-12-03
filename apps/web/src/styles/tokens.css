@@ -1,6 +1,5 @@
-/* Design tokens. The product ships two themes: the light palette of the manager-console
-   design (default) and a dark theme. The theme is picked with `data-theme` on <html>.
-   The landing sets its own light hall palette on `.landing`, in landing.css. */
+/* Design tokens. Light is the default console. Dark is the same ink ramp, picked with
+   `data-theme` on <html>. The landing sets its own hall palette on `.landing`. */
 :root {
   --bg: #f4f5f7;
   --bg-2: #ffffff;
@@ -8,19 +7,20 @@
   --surface-strong: #ffffff;
   --surface-sunk: #f7f8fa;
   --surface-hover: #f0f2f5;
-  --line: #e2e5ea;
-  --line-strong: #d5d9e0;
+  --line: rgba(22, 26, 34, 0.08);
+  --line-strong: rgba(22, 26, 34, 0.16);
 
-  --accent: #2448c9;
+  /* Ball orange, darkened so white text on it and the color as ink both clear 4.5:1. */
+  --accent: #9a4e0c;
   --accent-ink: #ffffff;
-  --accent-hover: #1d3bab;
-  --accent-soft: #e4ecff;
-  --accent-on-soft: #1d47c2;
-  --accent-line: #c3cff2;
+  --accent-hover: #7c3e0a;
+  --accent-soft: #f8f1e8;
+  --accent-on-soft: #7c3e0a;
+  --accent-line: #eadcc8;
 
-  /* Legacy aliases: product CSS written against the holo palette keeps working. */
-  --holo: #2448c9;
-  --holo-2: #5f73d8;
+  /* Legacy aliases: product CSS written against the old palette keeps working. */
+  --holo: #9a4e0c;
+  --holo-2: #6e7582;
   --rubber: #a12a2a;
   --ball: #e08a1e;
   --ok: #1d6b3a;
@@ -37,17 +37,17 @@
 
   --text: #161a22;
   --text-2: #586070;
-  --text-3: #8a919d;
+  --text-3: #6e7582;
 
-  --bar-bg: rgba(255, 255, 255, 0.88);
+  --bar-bg: #f4f5f7;
   --scrim: rgba(22, 26, 34, 0.42);
 
-  --font-display: 'Manrope Variable', 'Inter Variable', system-ui, sans-serif;
-  --font-body: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-display: 'Manrope Variable', system-ui, sans-serif;
+  --font-body: 'Manrope Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, 'Cascadia Mono', monospace;
 
   --radius: 12px;
-  --radius-lg: 14px;
+  --radius-lg: 16px;
   --radius-sm: 8px;
   --radius-xs: 6px;
   --row-radius: 10px;
@@ -56,54 +56,54 @@
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 
   --shadow-1: 0 1px 2px rgba(22, 26, 34, 0.06);
-  --shadow-2: 0 2px 10px rgba(22, 26, 34, 0.07);
-  --shadow-3: 0 14px 38px rgba(22, 26, 34, 0.14);
-  --ring: 0 0 0 3px rgba(36, 72, 201, 0.18);
+  --shadow-2: 0 8px 24px rgba(22, 26, 34, 0.06);
+  --shadow-3: 0 16px 40px rgba(22, 26, 34, 0.12);
+  --ring: 0 0 0 3px rgba(154, 78, 12, 0.22);
 }
 
-/* Dark theme — kept for the app shell. The landing does not use it. */
+/* Dark theme. Surfaces stay ink. The ball is the accent. */
 :root[data-theme='dark'] {
-  --bg: #03050b;
-  --bg-2: #070b16;
-  --surface: rgba(12, 20, 38, 0.55);
-  --surface-strong: rgba(14, 24, 46, 0.86);
-  --surface-sunk: rgba(6, 12, 24, 0.5);
-  --surface-hover: rgba(94, 242, 255, 0.08);
-  --line: rgba(94, 242, 255, 0.16);
-  --line-strong: rgba(94, 242, 255, 0.42);
+  --bg: #0b0d14;
+  --bg-2: #11141c;
+  --surface: #11141c;
+  --surface-strong: #161a24;
+  --surface-sunk: #07080d;
+  --surface-hover: #1a1e28;
+  --line: rgba(238, 240, 245, 0.08);
+  --line-strong: rgba(238, 240, 245, 0.16);
 
-  --accent: #5ef2ff;
-  --accent-ink: #001318;
-  --accent-hover: #8af6ff;
-  --accent-soft: rgba(94, 242, 255, 0.12);
-  --accent-on-soft: #8af6ff;
-  --accent-line: rgba(94, 242, 255, 0.45);
+  --accent: #e39a3a;
+  --accent-ink: #1a1208;
+  --accent-hover: #f0b15a;
+  --accent-soft: rgba(227, 154, 58, 0.12);
+  --accent-on-soft: #f0b15a;
+  --accent-line: rgba(227, 154, 58, 0.4);
 
-  --holo: #5ef2ff;
-  --holo-2: #8a7dff;
-  --rubber: #ff3d62;
-  --ball: #ff8a3d;
-  --ok: #3dffa8;
+  --holo: #e39a3a;
+  --holo-2: #7a8296;
+  --rubber: #e15d63;
+  --ball: #e39a3a;
+  --ok: #3dbe7a;
 
-  --ok-soft: rgba(61, 255, 168, 0.1);
-  --ok-line: rgba(61, 255, 168, 0.4);
-  --warn: #ffc48a;
-  --warn-strong: #ffb26b;
-  --warn-soft: rgba(255, 138, 61, 0.12);
-  --warn-line: rgba(255, 138, 61, 0.45);
-  --bad: #ff8fa5;
-  --bad-soft: rgba(255, 61, 98, 0.12);
-  --bad-line: rgba(255, 61, 98, 0.45);
+  --ok-soft: rgba(61, 190, 122, 0.12);
+  --ok-line: rgba(61, 190, 122, 0.35);
+  --warn: #e0b070;
+  --warn-strong: #f0c48a;
+  --warn-soft: rgba(224, 176, 112, 0.12);
+  --warn-line: rgba(224, 176, 112, 0.4);
+  --bad: #e15d63;
+  --bad-soft: rgba(225, 93, 99, 0.12);
+  --bad-line: rgba(225, 93, 99, 0.4);
 
-  --text: #e9f6ff;
-  --text-2: #9fb3c8;
-  --text-3: #5d708a;
+  --text: #eef0f5;
+  --text-2: #a3a9b8;
+  --text-3: #7a8296;
 
-  --bar-bg: rgba(3, 5, 11, 0.82);
-  --scrim: rgba(1, 3, 8, 0.72);
+  --bar-bg: #0b0d14;
+  --scrim: rgba(7, 8, 13, 0.72);
 
-  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.35);
-  --shadow-2: 0 2px 12px rgba(0, 0, 0, 0.45);
-  --shadow-3: 0 20px 60px rgba(0, 0, 0, 0.55);
-  --ring: 0 0 0 3px rgba(94, 242, 255, 0.25);
+  --shadow-1: 0 0 0 transparent;
+  --shadow-2: 0 0 0 transparent;
+  --shadow-3: 0 16px 40px rgba(0, 0, 0, 0.45);
+  --ring: 0 0 0 3px rgba(227, 154, 58, 0.28);
 }

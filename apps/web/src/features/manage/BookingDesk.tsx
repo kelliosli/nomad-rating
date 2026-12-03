@@ -438,11 +438,11 @@ export function BookingDesk() {
                   {t.b.status.confirmed}
                 </span>
                 <span>
-                  <i style={{ borderColor: 'var(--ok)', background: 'rgba(61,255,168,.16)' }} />
+                  <i style={{ borderColor: 'var(--ok)', background: 'var(--ok-soft)' }} />
                   {t.m.arrived}
                 </span>
                 <span>
-                  <i style={{ borderColor: 'var(--rubber)', background: 'rgba(255,61,98,.16)' }} />
+                  <i style={{ borderColor: 'var(--bad)', background: 'var(--bad-soft)' }} />
                   {t.m.noShow}
                 </span>
                 <span>

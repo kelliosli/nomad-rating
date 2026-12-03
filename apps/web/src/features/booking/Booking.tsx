@@ -163,7 +163,7 @@ function Picker({ hallId }: { hallId: number }) {
                   />
                   <div className="legend">
                     <span>
-                      <i style={{ borderColor: 'var(--ok)', background: 'rgba(61,255,168,.2)' }} />
+                      <i style={{ borderColor: 'var(--ok)', background: 'var(--ok-soft)' }} />
                       {t.b.legend.free}
                     </span>
                     <span>
@@ -171,7 +171,7 @@ function Picker({ hallId }: { hallId: number }) {
                       {t.b.legend.partly}
                     </span>
                     <span>
-                      <i style={{ borderColor: 'var(--rubber)', background: 'rgba(255,61,98,.16)' }} />
+                      <i style={{ borderColor: 'var(--bad)', background: 'var(--bad-soft)' }} />
                       {t.b.legend.busy}
                     </span>
                     <span>

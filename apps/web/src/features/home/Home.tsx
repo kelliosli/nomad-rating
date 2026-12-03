@@ -15,7 +15,7 @@ export function Home() {
       <section className="hero">
         <span className="kicker">{t.home.eyebrow}</span>
         <h1>
-          {t.home.titleA} <em>{t.home.titleB}</em>
+          {t.home.titleA} {t.home.titleB}
         </h1>
         <p>{t.home.lead}</p>
         <div className="row">
