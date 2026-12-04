@@ -64,21 +64,12 @@ export function AppShell() {
           <nav className="mainnav" aria-label={t.common.sections}>
             <NavLink to="/tournaments">{t.nav.tournaments}</NavLink>
             <NavLink to="/rating">{t.nav.rating}</NavLink>
-            <NavLink to="/clubs">{t.nav.club}</NavLink>
+            <NavLink to="/clubs">{t.nav.clubs}</NavLink>
           </nav>
           <div className="topbar__right">
             <NotificationBell />
-            {me.user ? (
-              <>
-                <LangSelect />
-                <UserMenu />
-              </>
-            ) : (
-              <>
-                <UserMenu />
-                <LangSelect />
-              </>
-            )}
+            <LangSelect />
+            <UserMenu />
           </div>
         </div>
       </header>
