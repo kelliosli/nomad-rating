@@ -152,6 +152,12 @@
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--text);
+  background: rgba(3, 5, 11, 0.6);
+  border-color: rgba(94, 242, 255, 0.25);
+}
+.landing .usermenu__trigger:hover,
+.landing .usermenu__trigger[aria-expanded='true'] {
+  border-color: rgba(94, 242, 255, 0.6);
 }
 .landing .usermenu__panel {
   background: #03050b;

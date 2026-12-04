@@ -224,9 +224,10 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  background: none;
-  border: 0;
-  padding: 8px 12px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  min-height: 34px;
+  padding: 4px 12px;
   border-radius: 8px;
   font: inherit;
   font-size: 14px;
@@ -237,6 +238,7 @@
 .usermenu__trigger:hover,
 .usermenu__trigger[aria-expanded='true'] {
   background: var(--surface-hover);
+  border-color: var(--text-3);
 }
 .usermenu__panel {
   position: absolute;
