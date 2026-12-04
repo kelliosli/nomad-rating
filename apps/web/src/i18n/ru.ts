@@ -1,5 +1,6 @@
 export const ru = {
-  nav: { home: 'Главная', tournaments: 'Турниры', rating: 'Рейтинг', clubs: 'Клубы', cabinet: 'Кабинет', manage: 'Кабинет клуба', login: 'Войти', logout: 'Выйти' },
+  nav: { home: 'Главная', tournaments: 'Турниры', rating: 'Рейтинг', clubs: 'Клубы', club: 'Клуб', cabinet: 'Кабинет', manage: 'Кабинет клуба', login: 'Войти', logout: 'Выйти' },
+  menu: { profile: 'Профиль', bookings: 'Брони', settings: 'Настройки', logout: 'Выход' },
   common: {
     theme: 'Тема оформления',
     themeLight: 'Светлая тема',

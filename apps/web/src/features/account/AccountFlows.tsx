@@ -10,6 +10,7 @@ import { errorText, t } from '../../i18n/index.ts'
 import { ask } from '../../ui/dialogs.tsx'
 import { Async, Field } from '../../ui/kit.tsx'
 import { Avatar, PhotoEditor } from '../../ui/Avatar.tsx'
+import { ThemeToggle } from '../../ui/ThemeToggle.tsx'
 import { afterLogin, homeOf, returnTarget, safePath } from './Auth.tsx'
 
 /** busy / error / ok state around one async action. */
@@ -266,6 +267,10 @@ export function Security() {
   return (
     <main className="page page--narrow">
       <h1>{t.acc.security}</h1>
+      <div className="row row--between">
+        <span>{t.common.theme}</span>
+        <ThemeToggle />
+      </div>
       {params.get('error') && <p className="note note--error">{t.errors[params.get('error')!] ?? t.errorFallback}</p>}
       {!user.emailVerified && <ResendConfirmation />}
       <section className="panel stack">

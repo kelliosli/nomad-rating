@@ -93,9 +93,14 @@
   box-shadow: 0 0 10px var(--ball);
 }
 .landing .hud__nav {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  transform: translateX(-50%);
   display: flex;
+  align-items: center;
   gap: 26px;
-  margin-left: auto;
   font-family: var(--font-mono);
   font-size: 12px;
   letter-spacing: 0.14em;
@@ -124,6 +129,46 @@
 }
 .landing .hud__nav a:hover::after {
   transform: scaleX(1);
+}
+.landing .hud__tools {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.landing .bell__btn {
+  background: rgba(3, 5, 11, 0.6);
+  border-color: rgba(94, 242, 255, 0.25);
+  color: var(--text-2);
+}
+.landing .bell__pop,
+.landing .bell__prompt {
+  background: #03050b;
+  border-color: rgba(94, 242, 255, 0.25);
+}
+.landing .usermenu__trigger {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text);
+  background: rgba(3, 5, 11, 0.6);
+  border-color: rgba(94, 242, 255, 0.25);
+}
+.landing .usermenu__trigger:hover,
+.landing .usermenu__trigger[aria-expanded='true'] {
+  border-color: rgba(94, 242, 255, 0.6);
+}
+.landing .usermenu__panel {
+  background: #03050b;
+  border-color: rgba(94, 242, 255, 0.25);
+}
+.landing .usermenu__panel a,
+.landing .usermenu__panel button {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 .landing .hud__lang select {
   font-family: var(--font-mono);
@@ -823,11 +868,17 @@
 /* ---------------------------------------------------------------- Responsive */
 
 @media (max-width: 900px) {
-  .landing .hud__nav {
-    display: none;
+  .landing .hud {
+    flex-wrap: wrap;
+    row-gap: 8px;
   }
-  .landing .hud__login {
-    margin-left: auto;
+  .landing .hud__nav {
+    position: static;
+    transform: none;
+    order: 3;
+    flex-basis: 100%;
+    justify-content: center;
+    gap: 16px;
   }
   .landing .live__grid {
     grid-template-columns: 1fr;
