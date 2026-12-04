@@ -8,11 +8,13 @@ import { LiveSection } from './LiveSection.tsx'
 import { LangSelect } from '../../ui/Lang.tsx'
 import { UserMenu } from '../../ui/UserMenu.tsx'
 import { NotificationBell } from '../notifications/Bell.tsx'
+import { useSession } from '../../app/auth.tsx'
 import './landing.css'
 
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 export function Landing() {
+  const { me } = useSession()
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const canvasWrapRef = useRef<HTMLDivElement>(null)
   const storyRef = useRef<HTMLElement>(null)
@@ -86,10 +88,21 @@ export function Landing() {
         </nav>
         <div className="hud__tools">
           <NotificationBell />
-          <UserMenu loginClassName="btn btn--ghost btn--sm" />
-          <div className="hud__lang">
-            <LangSelect />
-          </div>
+          {me.user ? (
+            <>
+              <div className="hud__lang">
+                <LangSelect />
+              </div>
+              <UserMenu loginClassName="btn btn--ghost btn--sm" />
+            </>
+          ) : (
+            <>
+              <UserMenu loginClassName="btn btn--ghost btn--sm" />
+              <div className="hud__lang">
+                <LangSelect />
+              </div>
+            </>
+          )}
         </div>
         <div className="hud__progress">
           <div ref={progressRef} />

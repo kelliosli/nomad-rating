@@ -68,8 +68,17 @@ export function AppShell() {
           </nav>
           <div className="topbar__right">
             <NotificationBell />
-            <UserMenu />
-            <LangSelect />
+            {me.user ? (
+              <>
+                <LangSelect />
+                <UserMenu />
+              </>
+            ) : (
+              <>
+                <UserMenu />
+                <LangSelect />
+              </>
+            )}
           </div>
         </div>
       </header>
