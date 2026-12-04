@@ -1,7 +1,8 @@
 import type { Messages } from './ru.ts'
 
 export const en: Messages = {
-  nav: { home: 'Home', tournaments: 'Tournaments', rating: 'Rating', clubs: 'Clubs', cabinet: 'Account', manage: 'Club panel', login: 'Log in', logout: 'Log out' },
+  nav: { home: 'Home', tournaments: 'Tournaments', rating: 'Rating', clubs: 'Clubs', club: 'Club', cabinet: 'Account', manage: 'Club panel', login: 'Log in', logout: 'Log out' },
+  menu: { profile: 'Profile', bookings: 'Bookings', settings: 'Settings', logout: 'Log out' },
   common: {
     theme: 'Colour theme',
     themeLight: 'Light theme',

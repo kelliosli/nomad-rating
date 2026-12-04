@@ -95,7 +95,6 @@
 .landing .hud__nav {
   display: flex;
   gap: 26px;
-  margin-left: auto;
   font-family: var(--font-mono);
   font-size: 12px;
   letter-spacing: 0.14em;
@@ -124,6 +123,27 @@
 }
 .landing .hud__nav a:hover::after {
   transform: scaleX(1);
+}
+.landing .hud__lang {
+  margin-left: auto;
+}
+.landing .usermenu__trigger {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text);
+}
+.landing .usermenu__panel {
+  background: #03050b;
+  border-color: rgba(94, 242, 255, 0.25);
+}
+.landing .usermenu__panel a,
+.landing .usermenu__panel button {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 .landing .hud__lang select {
   font-family: var(--font-mono);
@@ -823,11 +843,14 @@
 /* ---------------------------------------------------------------- Responsive */
 
 @media (max-width: 900px) {
-  .landing .hud__nav {
-    display: none;
+  .landing .hud {
+    flex-wrap: wrap;
+    row-gap: 8px;
   }
-  .landing .hud__login {
-    margin-left: auto;
+  .landing .hud__nav {
+    order: 3;
+    flex-basis: 100%;
+    gap: 16px;
   }
   .landing .live__grid {
     grid-template-columns: 1fr;

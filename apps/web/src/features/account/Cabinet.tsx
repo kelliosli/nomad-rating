@@ -1,4 +1,5 @@
-import { Link, Navigate } from 'react-router'
+import { useEffect } from 'react'
+import { Link, Navigate, useLocation } from 'react-router'
 import type { MyEntry } from '../../api/types.ts'
 import { useSession } from '../../app/auth.tsx'
 import { useApi } from '../../app/hooks.ts'
@@ -51,7 +52,14 @@ function NextTournament({ rows }: { rows: MyEntry[] }) {
 
 export function Cabinet() {
   const { me, ready } = useSession()
+  const { hash } = useLocation()
   const entries = useApi<MyEntry[]>(me.player ? '/my/entries' : null)
+
+  useEffect(() => {
+    if (hash !== '#bookings' || entries.loading) return
+    const frame = requestAnimationFrame(() => document.getElementById('bookings')?.scrollIntoView())
+    return () => cancelAnimationFrame(frame)
+  }, [hash, entries.loading])
 
   if (ready && !me.user) return <Navigate to="/login" replace />
   if (!me.player)
@@ -124,14 +132,16 @@ export function Cabinet() {
             }
           </Async>
         </section>
-        <MyBookings
-          title={t.me.bookings}
-          footer={
-            <Link className="crumb" to="/clubs">
-              {t.c.book} →
-            </Link>
-          }
-        />
+        <div id="bookings" className="bookings-anchor">
+          <MyBookings
+            title={t.me.bookings}
+            footer={
+              <Link className="crumb" to="/clubs">
+                {t.c.book} →
+              </Link>
+            }
+          />
+        </div>
       </div>
     </main>
   )
