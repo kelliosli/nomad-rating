@@ -13,7 +13,7 @@ Current state: **stages 0, D, 1, 2, 3, 5, 6 implemented** (accounts and clubs wi
 | `packages/engine` | Pure logic, no I/O: groups and tie-breaks, brackets (olympic, all places), formats and preview, tournament transitions, Elo with calibration, booking slots and prices |
 | `apps/server` | Express API, PostgreSQL (Kysely), sessions, club rights, audit log, payment adapter, WebSocket `/ws`, dev seed (`src/dev-data`) |
 | `apps/worker` | BullMQ jobs (hold expiry; later notifications, reminders, rating recalculation) |
-| `apps/web` | React + Vite web app. `/` — landing (`src/features/landing`). Product screens (`src/features/*`, shell in `src/app`): home, tournaments calendar and page (groups, bracket, results), rating list, player profile, clubs, table booking on the hall plan, sign-in / sign-up, player cabinet, club cabinet (tournaments, booking desk, players, club and hall settings). Texts live in `src/i18n/ru.ts`. `npm run dev:web` → http://localhost:5173 (proxies `/api` and `/ws` to the server) |
+| `apps/web` | React + Vite web app. `/` — scroll-driven landing (`src/features/landing`, three.js + GSAP). Product screens (`src/features/*`, shell in `src/app`): home, tournaments calendar and page (groups, bracket, results), rating list, player profile, clubs, table booking on the hall plan, sign-in / sign-up, player cabinet, club cabinet (tournaments, booking desk, players, club and hall settings). Texts live in `src/i18n/ru.ts`. `npm run dev:web` → http://localhost:5173 (proxies `/api` and `/ws` to the server) |
 
 ## Run locally
 
