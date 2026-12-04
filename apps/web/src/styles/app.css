@@ -154,6 +154,7 @@
   border-bottom: 1px solid var(--line);
 }
 .topbar__in {
+  position: relative;
   max-width: var(--max);
   margin: 0 auto;
   padding: 0 var(--gutter);
@@ -172,9 +173,14 @@
   font-size: 15px;
 }
 .mainnav {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  transform: translateX(-50%);
   display: flex;
+  align-items: center;
   gap: 2px;
-  flex: 1;
 }
 .mainnav a,
 .subnav a {
@@ -279,8 +285,11 @@
   gap: 8px;
 }
 .is-stacked .mainnav {
+  position: static;
+  transform: none;
   order: 3;
   flex-basis: 100%;
+  justify-content: center;
   overflow-x: auto;
   padding-bottom: 8px;
   scrollbar-width: none;

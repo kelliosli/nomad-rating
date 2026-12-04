@@ -31,7 +31,15 @@ export function AppShell() {
     if (!el) return
     const fit = () => {
       el.classList.remove('is-stacked')
-      el.classList.toggle('is-stacked', el.scrollWidth > el.clientWidth)
+      const nav = el.querySelector('.mainnav')
+      const right = el.querySelector('.topbar__right')
+      const logo = el.querySelector('.logo')
+      if (!nav || !right || !logo) return
+      const gap = 12
+      const navBox = nav.getBoundingClientRect()
+      const logoBox = logo.getBoundingClientRect()
+      const rightBox = right.getBoundingClientRect()
+      el.classList.toggle('is-stacked', navBox.left < logoBox.right + gap || navBox.right > rightBox.left - gap)
     }
     fit()
     void document.fonts.ready.then(fit)

@@ -93,7 +93,13 @@
   box-shadow: 0 0 10px var(--ball);
 }
 .landing .hud__nav {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  transform: translateX(-50%);
   display: flex;
+  align-items: center;
   gap: 26px;
   font-family: var(--font-mono);
   font-size: 12px;
@@ -848,8 +854,11 @@
     row-gap: 8px;
   }
   .landing .hud__nav {
+    position: static;
+    transform: none;
     order: 3;
     flex-basis: 100%;
+    justify-content: center;
     gap: 16px;
   }
   .landing .live__grid {
