@@ -5,6 +5,7 @@ import { t } from '../i18n/index.ts'
 import { LangLinks, LangSelect } from '../ui/Lang.tsx'
 import { UserMenu } from '../ui/UserMenu.tsx'
 import { useSession } from './auth.tsx'
+import { NotificationBell } from '../features/notifications/Bell.tsx'
 import { CallPopup } from '../features/conduct/CallPopup.tsx'
 import { DialogHost } from '../ui/dialogs.tsx'
 import '../styles/app.css'
@@ -66,8 +67,9 @@ export function AppShell() {
             <NavLink to="/clubs">{t.nav.club}</NavLink>
           </nav>
           <div className="topbar__right">
-            <LangSelect />
+            <NotificationBell />
             <UserMenu />
+            <LangSelect />
           </div>
         </div>
       </header>

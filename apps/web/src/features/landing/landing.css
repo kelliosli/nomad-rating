@@ -130,8 +130,21 @@
 .landing .hud__nav a:hover::after {
   transform: scaleX(1);
 }
-.landing .hud__lang {
+.landing .hud__tools {
   margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.landing .bell__btn {
+  background: rgba(3, 5, 11, 0.6);
+  border-color: rgba(94, 242, 255, 0.25);
+  color: var(--text-2);
+}
+.landing .bell__pop,
+.landing .bell__prompt {
+  background: #03050b;
+  border-color: rgba(94, 242, 255, 0.25);
 }
 .landing .usermenu__trigger {
   font-family: var(--font-mono);
