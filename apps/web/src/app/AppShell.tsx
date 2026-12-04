@@ -47,7 +47,7 @@ export function AppShell() {
         <div className="topbar__in" ref={barRef}>
           <Link className="logo" to="/" aria-label="Nomad">
             <i />
-            Nomad
+            NOMAD
           </Link>
           <nav className="mainnav" aria-label={t.common.sections}>
             <NavLink to="/home">{t.nav.home}</NavLink>
@@ -90,7 +90,7 @@ export function AppShell() {
                   {me.player ? `${me.player.first_name} ${me.player.last_name}` : me.user.email}
                 </span>
                 <button
-                  className="toplink"
+                  className="button button--sm"
                   onClick={() => {
                     void logout().then(() => navigate('/home'))
                   }}
@@ -99,7 +99,7 @@ export function AppShell() {
                 </button>
               </>
             ) : (
-              <Link className="toplink" to="/login">
+              <Link className="button button--sm button--primary" to="/login">
                 {t.nav.login}
               </Link>
             )}

@@ -41,8 +41,8 @@ export function NotificationBell() {
   return (
     <div className="bell" ref={box}>
       <button className="bell__btn" aria-label={`${t.notif.bell}${unread ? `: ${unread}` : ''}`} aria-expanded={open} onClick={() => setOpen(!open)}>
-        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-          <path d="M12 3a6 6 0 0 0-6 6v3.5L4.5 16h15L18 12.5V9a6 6 0 0 0-6-6Zm-2 15a2 2 0 0 0 4 0" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+          <path d="M12 3a6 6 0 0 0-6 6v3.5L4.5 16h15L18 12.5V9a6 6 0 0 0-6-6Zm-2 15a2 2 0 0 0 4 0" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" />
         </svg>
         {unread > 0 && <span className="bell__count">{unread > 99 ? '99+' : unread}</span>}
       </button>

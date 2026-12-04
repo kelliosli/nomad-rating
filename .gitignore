@@ -7,7 +7,6 @@ dist/
 .tmp/
 coverage/
 uploads/
-dump.rdb
 .claude/worktrees/
 e2e/.results/
 e2e/.report/

@@ -1,6 +1,7 @@
 /* Design tokens. The product ships two themes: the light palette of the manager-console
-   design (default) and a dark theme. The theme is picked with `data-theme` on <html>.
-   The landing sets its own light hall palette on `.landing`, in landing.css. */
+   design (default) and the dark «hologram court» one the product started from. The theme
+   is picked with `data-theme` on <html>; the scroll landing is always dark, so `.landing`
+   carries the dark values whatever the chosen theme is. */
 :root {
   --bg: #f4f5f7;
   --bg-2: #ffffff;
@@ -61,8 +62,9 @@
   --ring: 0 0 0 3px rgba(36, 72, 201, 0.18);
 }
 
-/* Dark theme — kept for the app shell. The landing does not use it. */
-:root[data-theme='dark'] {
+/* Dark theme — the original «hologram court» palette. Also the landing, always. */
+:root[data-theme='dark'],
+.landing {
   --bg: #03050b;
   --bg-2: #070b16;
   --surface: rgba(12, 20, 38, 0.55);
@@ -106,4 +108,13 @@
   --shadow-2: 0 2px 12px rgba(0, 0, 0, 0.45);
   --shadow-3: 0 20px 60px rgba(0, 0, 0, 0.55);
   --ring: 0 0 0 3px rgba(94, 242, 255, 0.25);
+}
+
+/* The landing keeps the display face and the rounder corners it was drawn with. */
+.landing {
+  --font-display: 'Unbounded', 'Manrope Variable', system-ui, sans-serif;
+  --radius: 18px;
+  --radius-sm: 10px;
+
+  color: var(--text);
 }
