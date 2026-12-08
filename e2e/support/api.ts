@@ -64,16 +64,15 @@ export async function searchPlayers(request: APIRequestContext, q: string): Prom
 
 type NewTournament = { title: string; tableIds?: number[]; maxParticipants?: number; template?: string; startsInDays?: number; type?: 'singles' | 'doubles' }
 
-/** Draft → published tournament of Smash Arena created by the organiser. */
+/** Tournament of Smash Arena created (and so published) by the organiser. */
 export async function createPublishedTournament(organizer: APIRequestContext, ids: SmashIds, o: NewTournament) {
   const startsAt = new Date(Date.now() + (o.startsInDays ?? 30) * 86400000).toISOString()
   const created = await json<{ id: number; slug: string }>(
     await organizer.post(`/api/clubs/${ids.clubId}/tournaments`, {
-      data: { hallId: ids.hallId, title: o.title, startsAt, template: o.template ?? 'round_robin', maxParticipants: o.maxParticipants ?? 4, minParticipants: 4, fee: 0, type: o.type ?? 'singles', ...(o.tableIds && { tableIds: o.tableIds }) },
+      data: { hallId: ids.hallId, title: o.title, startsAt, template: o.template ?? 'round_robin', maxParticipants: o.maxParticipants ?? 4, fee: 0, type: o.type ?? 'singles', ...(o.tableIds && { tableIds: o.tableIds }) },
     }),
     201,
   )
-  await json(await organizer.post(`/api/tournaments/${created.id}/publish`))
   return created
 }
 

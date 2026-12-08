@@ -14,7 +14,7 @@ import { conflict, handler, notFound, unprocessable } from '../http/errors.ts'
 import { intParam, parseBody } from '../http/validate.ts'
 import { notify } from '../notify/index.ts'
 import { bus } from '../realtime/bus.ts'
-import { clubOfTournament, createSchema, createTournament, hallDay } from './tournaments.ts'
+import { clubOfTournament, createSchema, createTournament, hallDay, publishTournament } from './tournaments.ts'
 
 export const tournamentAdminRouter = Router()
 export const seriesRouter = Router({ mergeParams: true })
@@ -60,6 +60,10 @@ export async function updateTournament(id: number, body: TournamentPatch, actorU
       const taken = Number(
         (await trx.selectFrom('entries').select((eb) => eb.fn.countAll<number>().as('n')).where('tournament_id', '=', id).where('status', 'in', [...ENTRY_OCCUPYING]).executeTakeFirstOrThrow()).n,
       )
+      if (body.fee != null && body.fee !== t.fee) {
+        const paid = await trx.selectFrom('entries').select('id').where('tournament_id', '=', id).where('status', 'in', ['paid', 'checked_in', 'playing', 'completed', 'withdrew']).executeTakeFirst()
+        if (paid) throw conflict('tournament.fee_locked')
+      }
       const max = body.maxParticipants ?? t.max_participants
       if (max < taken) throw conflict('tournament.max_below_taken', { taken })
       const settings = { ...t.settings, ...body.settings }
@@ -94,7 +98,7 @@ export async function updateTournament(id: number, body: TournamentPatch, actorU
         registration_closes_at: body.registrationClosesAt ? new Date(body.registrationClosesAt) : body.startsAt ? startsAt : undefined,
         max_participants: max,
         min_participants: body.minParticipants,
-        fee: t.status === 'draft' ? body.fee : undefined, // fee is fixed once players could have paid
+        fee: body.fee,
         restrictions: body.restrictions ? json(body.restrictions) : undefined,
         prizes: body.prizes,
         description: body.description,
@@ -122,7 +126,7 @@ export async function updateTournament(id: number, body: TournamentPatch, actorU
   })
 }
 
-/** Copy (T-7): a new draft with the same settings and a new date. */
+/** Copy (T-7): a published tournament with the same settings and a new date. */
 tournamentAdminRouter.post(
   '/:id/copy',
   handler(async (req, res) => {
@@ -143,7 +147,6 @@ tournamentAdminRouter.post(
         format: t.format as never,
         seriesId: t.series_id,
         maxParticipants: t.max_participants,
-        minParticipants: t.min_participants,
         fee: t.fee,
         restrictions: t.restrictions,
         prizes: t.prizes,
@@ -158,6 +161,7 @@ tournamentAdminRouter.post(
         settings: t.settings,
       })
       await trx.updateTable('tournaments').set({ copied_from: t.id }).where('id', '=', copy.id).execute()
+      await publishTournament(trx, copy.id, user.id)
       await audit({ actorUserId: user.id, clubId: club_id, entity: 'tournament', entityId: copy.id, action: 'copy', after: { from: t.id } }, trx)
       return copy
     })

@@ -1,103 +1,70 @@
-import { useEffect, useLayoutEffect, useRef } from 'react'
+import { useEffect, useState } from 'react'
 import { Navigate } from 'react-router'
-import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
+import { Link, NavLink, Outlet, useLocation } from 'react-router'
 import { t } from '../i18n/index.ts'
-import { locale } from '../i18n/locale.ts'
 import { LangLinks, LangSelect } from '../ui/Lang.tsx'
-import { ThemeToggle } from '../ui/ThemeToggle.tsx'
 import { useSession } from './auth.tsx'
+import { UserMenu } from './UserMenu.tsx'
 import { NotificationBell } from '../features/notifications/Bell.tsx'
 import { CallPopup } from '../features/conduct/CallPopup.tsx'
 import { DialogHost } from '../ui/dialogs.tsx'
 import '../styles/app.css'
 
 export function AppShell() {
-  const { me, cities, city, setCity, logout, setActiveClub } = useSession()
-  const navigate = useNavigate()
+  const { me } = useSession()
   const { pathname } = useLocation()
+  const [menu, setMenu] = useState(false)
 
   useEffect(() => {
     window.scrollTo(0, 0)
+    setMenu(false)
   }, [pathname])
-
-  // Nav moves to its own row whenever the single-row header would overflow.
-  const barRef = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => {
-    const el = barRef.current
-    if (!el) return
-    const fit = () => {
-      el.classList.remove('is-stacked')
-      el.classList.toggle('is-stacked', el.scrollWidth > el.clientWidth)
-    }
-    fit()
-    void document.fonts.ready.then(fit)
-    window.addEventListener('resize', fit)
-    return () => window.removeEventListener('resize', fit)
-  })
 
   const gate = me.user?.mfaRequired ? '/mfa' : me.user?.needsWelcome ? '/welcome' : null
   if (gate && !['/mfa', '/welcome', '/logout'].includes(pathname))
     return <Navigate to={`${gate}?returnTo=${encodeURIComponent(pathname)}`} replace />
+
+  const links = (
+    <>
+      <NavLink to="/tournaments">{t.nav.tournaments}</NavLink>
+      <NavLink to="/rating">{t.nav.rating}</NavLink>
+      <NavLink to="/clubs">{t.nav.clubs}</NavLink>
+    </>
+  )
 
   return (
     <div className="app">
       <CallPopup />
       <DialogHost />
       <header className="topbar">
-        <div className="topbar__in" ref={barRef}>
+        <div className="topbar__in">
           <Link className="logo" to="/" aria-label="Nomad">
-            <i />
-            NOMAD
+            <img src="/logo-horizontal.webp" alt="" width="190" height="38" />
           </Link>
           <nav className="mainnav" aria-label={t.common.sections}>
-            <NavLink to="/home">{t.nav.home}</NavLink>
-            <NavLink to="/tournaments">{t.nav.tournaments}</NavLink>
-            <NavLink to="/rating">{t.nav.rating}</NavLink>
-            <NavLink to="/clubs">{t.nav.clubs}</NavLink>
-            <NavLink to="/booking">{t.bookIdx.nav}</NavLink>
-            <NavLink to="/leagues">{t.leagues.title}</NavLink>
-            {me.player && <NavLink to="/me">{t.nav.cabinet}</NavLink>}
-            {me.clubs.length > 0 && <NavLink to="/manage">{t.nav.manage}</NavLink>}
-            {me.user?.role === 'admin' && <NavLink to="/admin">{t.admin.title}</NavLink>}
+            {links}
           </nav>
           <div className="topbar__right">
+            <button
+              type="button"
+              className="iconbtn topbar__burger"
+              aria-expanded={menu}
+              aria-label={menu ? t.common.close : t.menu.menu}
+              onClick={() => setMenu((v) => !v)}
+            >
+              <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+                <path
+                  d={menu ? 'M3.5 3.5 12.5 12.5M12.5 3.5 3.5 12.5' : 'M2.5 4.5h11M2.5 8h11M2.5 11.5h11'}
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                />
+              </svg>
+            </button>
             <NotificationBell />
-            <select aria-label={t.common.city} value={city} onChange={(e) => setCity(e.target.value)}>
-              {cities.map((c) => (
-                <option key={c.slug} value={c.slug}>
-                  {c.name[locale]}
-                </option>
-              ))}
-            </select>
             <LangSelect />
-            <ThemeToggle />
-            {me.clubs.length > 1 && (
-              <select
-                aria-label={t.nav.manage}
-                value={me.activeClubId ?? me.clubs[0]!.id}
-                onChange={(e) => void setActiveClub(Number(e.target.value))}
-              >
-                {me.clubs.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            )}
             {me.user ? (
-              <>
-                <span className="usertag">
-                  {me.player ? `${me.player.first_name} ${me.player.last_name}` : me.user.email}
-                </span>
-                <button
-                  className="button button--sm"
-                  onClick={() => {
-                    void logout().then(() => navigate('/home'))
-                  }}
-                >
-                  {t.nav.logout}
-                </button>
-              </>
+              <UserMenu />
             ) : (
               <Link className="button button--sm button--primary" to="/login">
                 {t.nav.login}
@@ -105,6 +72,11 @@ export function AppShell() {
             )}
           </div>
         </div>
+        {menu && (
+          <nav className="topbar__drawer" aria-label={t.common.sections}>
+            {links}
+          </nav>
+        )}
       </header>
       <Outlet key={me.user?.id ?? 0} />
       <footer className="foot">

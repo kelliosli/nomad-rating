@@ -1,3 +1,5 @@
+import type { SportRank } from '@nomad/shared'
+
 // Response shapes of the endpoints used by the web app (see apps/server/src/modules).
 
 export type City = {
@@ -62,7 +64,7 @@ export type Me = {
     mfaRequired?: boolean
     needsWelcome?: boolean
   } | null
-  player: { id: number; first_name: string; last_name: string; gender: 'm' | 'f'; birth_year: number; photo_url: string | null; start_level: number; level_status: 'pending' | 'confirmed' | 'rejected' | null; city: string | null; rating: number | null } | null
+  player: { id: number; first_name: string; last_name: string; middle_name: string | null; gender: 'm' | 'f'; birth_year: number; hand: 'right' | 'left' | null; sport_rank: SportRank | null; photo_url: string | null; start_level: number; level_status: 'pending' | 'confirmed' | 'rejected' | null; city: string | null; rating: number | null } | null
   clubs: { id: number; slug: string; name: string; status: string; role: 'organizer' | 'helper'; rights: ClubRight[] }[]
   activeClubId?: number | null
 }
@@ -259,6 +261,7 @@ export type PlayerProfile = {
   birthYear: number
   hand: 'right' | 'left' | null
   photoUrl: string | null
+  sportRank: SportRank | null
   city: string | null
   addedByClub: boolean
   claimed: boolean

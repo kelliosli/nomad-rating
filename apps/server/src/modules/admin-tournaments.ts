@@ -156,7 +156,7 @@ adminTournamentsRouter.get(
 
 // Card
 
-type Action = { key: string; allowed: boolean; blocker?: string; reason: boolean; danger?: boolean; confirm?: boolean }
+type Action = { key: string; allowed: boolean; blocker?: string; reason: boolean; danger?: boolean }
 
 async function counts(t: Tournament) {
   const e = await db
@@ -195,6 +195,10 @@ async function counts(t: Tournament) {
   }
 }
 
+/** A test tournament, or one nobody has signed up for before the start. */
+const deletable = (t: Tournament, c: Awaited<ReturnType<typeof counts>>) =>
+  t.is_test || (['draft', 'published', 'registration_closed'].includes(t.status) && c.registered + c.waitlist === 0)
+
 async function actions(t: Tournament, c: Awaited<ReturnType<typeof counts>>, hasAddress: boolean, clubActive: boolean): Promise<Action[]> {
   const s = t.status
   const can = (to: TournamentStatus) => canTransition(tournamentStatus, s, to)
@@ -204,17 +208,16 @@ async function actions(t: Tournament, c: Awaited<ReturnType<typeof counts>>, has
   const list: (Omit<Action, 'allowed'> & { when: boolean })[] = [
     { key: 'publish', when: can('published') && s === 'draft', reason: false, blocker: not(clubActive, 'club.not_verified') ?? not(hasAddress && t.table_ids.length > 0, 'club.address_and_tables_required') },
     { key: 'close', when: s === 'published', reason: false },
-    { key: 'start', when: notStarted, reason: false, blocker: t.postponed_at ? 'adminT.postponed' : not(present >= Math.max(2, t.min_participants), 'tournament.too_few_players') },
+    { key: 'start', when: notStarted, reason: false, blocker: t.postponed_at ? 'adminT.postponed' : not(present >= 2, 'tournament.too_few_players') },
     { key: 'finish', when: s === 'running', reason: false, blocker: not(c.matchesOpen === 0, 'tournament.matches_not_finished') },
     { key: 'reopen', when: s === 'registration_closed', reason: true },
-    { key: 'unpublish', when: notStarted, reason: true, confirm: c.paidOrCheckedIn > 0 },
     { key: 'unfinish', when: s === 'finished' || s === 'finished_early', reason: true, danger: true },
     { key: 'postpone', when: notStarted && !t.postponed_at, reason: true },
     { key: 'resume', when: notStarted && Boolean(t.postponed_at), reason: false },
     { key: 'cancel', when: can('cancelled'), reason: true, danger: true },
     { key: 'archive', when: !t.archived_at, reason: false, blocker: not(s !== 'running', 'adminT.running') },
     { key: 'unarchive', when: Boolean(t.archived_at), reason: false },
-    { key: 'delete', when: true, reason: true, danger: true, blocker: not(s === 'draft' || t.is_test, 'adminT.deleteOnlyDraft') },
+    { key: 'delete', when: true, reason: true, danger: true, blocker: not(deletable(t, c), 'adminT.deleteOnlyDraft') },
   ]
   return list.filter((a) => a.when).map(({ when: _, ...a }) => ({ ...a, allowed: !a.blocker }))
 }
@@ -280,10 +283,10 @@ adminTournamentsRouter.get(
 // Lifecycle
 
 const actionBody = z
-  .object({ reason: reason.optional(), startsAt: z.iso.datetime({ offset: true }).optional(), confirm: z.boolean().optional(), order: z.array(z.number().int()).max(256).optional() })
+  .object({ reason: reason.optional(), startsAt: z.iso.datetime({ offset: true }).optional(), order: z.array(z.number().int()).max(256).optional() })
   .default({})
 
-const NEEDS_REASON = new Set(['reopen', 'unpublish', 'unfinish', 'postpone', 'cancel', 'delete'])
+const NEEDS_REASON = new Set(['reopen', 'unfinish', 'postpone', 'cancel', 'delete'])
 
 adminTournamentsRouter.post(
   '/:id/actions/:action',
@@ -347,19 +350,6 @@ adminTournamentsRouter.post(
         })
         await notifyParticipants(t, 'Турнир возвращён в игру для исправлений, итоги и рейтинг будут пересчитаны', why)
         break
-      case 'unpublish': {
-        if (t.status !== 'published' && t.status !== 'registration_closed') throw conflict('status.transition_not_allowed')
-        const c = await counts(t)
-        if (c.paidOrCheckedIn > 0 && !body.confirm) throw conflict('adminT.needs_confirm', { paid: c.paidOrCheckedIn })
-        await db.transaction().execute(async (trx) => {
-          await trx.updateTable('tournaments').set({ status: 'draft', published_at: null }).where('id', '=', t.id).execute()
-          await trx.deleteFrom('table_blocks').where('tournament_id', '=', t.id).execute()
-          await log({ status: 'draft' }, trx)
-        })
-        await notifyParticipants(t, 'Турнир снят с публикации', why)
-        bus.publish(`hall:${t.hall_id}`, 'hall.availability_changed', { hallId: t.hall_id })
-        break
-      }
       case 'postpone': {
         if (t.status !== 'published' && t.status !== 'registration_closed') throw conflict('status.transition_not_allowed')
         if (!body.startsAt) throw badRequest('adminT.date_required')
@@ -421,7 +411,7 @@ adminTournamentsRouter.delete(
   handler(async (req, res) => {
     const { user, t } = await admin(req)
     const { reason: why } = parseBody(z.object({ reason }), req)
-    if (t.status !== 'draft' && !t.is_test) throw conflict('adminT.deleteOnlyDraft')
+    if (!deletable(t, await counts(t))) throw conflict('adminT.deleteOnlyDraft')
     await db.transaction().execute(async (trx) => {
       await trx.deleteFrom('matches').where('tournament_id', '=', t.id).execute()
       await trx.deleteFrom('tournaments').where('id', '=', t.id).execute()

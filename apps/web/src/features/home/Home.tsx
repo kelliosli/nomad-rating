@@ -1,110 +1,88 @@
-import { Link, useNavigate } from 'react-router'
-import type { Home as HomeData } from '../../api/types.ts'
+import { Link } from 'react-router'
 import { useSession } from '../../app/auth.tsx'
-import { useApi } from '../../app/hooks.ts'
 import { t } from '../../i18n/index.ts'
-import { Async, TournamentCard } from '../../ui/kit.tsx'
-import { PlayerSearch } from '../players/PlayerSearch.tsx'
 
-export function Home() {
-  const { city } = useSession()
-  const home = useApi<HomeData>(`/home?city=${city}`)
-  const navigate = useNavigate()
+const ARROW = (
+  <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+    <path d="M3 8h8.5M8.2 4.2 12.2 8l-4 3.8" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+)
+
+type CardProps = { n: string; title: string; text: string; to?: string; hero?: boolean; cta?: { to: string; label: string } }
+
+/** Role card of the «Я хочу…» screen; without `to` it is a not-yet-available section. */
+function RoleCard({ n, title, text, to, hero, cta }: CardProps) {
+  const body = (
+    <>
+      <h2 className="gcard__title">{title}</h2>
+      <p className="gcard__text">{text}</p>
+    </>
+  )
   return (
-    <main className="page">
-      <section className="hero">
-        <span className="kicker">{t.home.eyebrow}</span>
-        <h1>
-          {t.home.titleA} <em>{t.home.titleB}</em>
-        </h1>
-        <p>{t.home.lead}</p>
-        <div className="row">
-          <Link className="button button--primary" to="/tournaments">
-            {t.home.allTournaments}
-          </Link>
-          <Link className="button" to="/clubs">
-            {t.c.book}
-          </Link>
+    <article className={`gcard${hero ? ' gcard--hero' : ''}${to && !cta ? ' gcard--cue' : ''}${to ? '' : ' gcard--soon'}`}>
+      {to ? (
+        <Link className="gcard__main" to={to}>
+          {!cta && (
+            <span className="gcard__cue" aria-hidden="true">
+              {ARROW}
+            </span>
+          )}
+          {body}
+        </Link>
+      ) : (
+        <div className="gcard__main">
+          {body}
+          <span className="chip gcard__soon">{t.home.soon}</span>
         </div>
+      )}
+      {cta && (
+        <Link className="button button--primary gcard__cta" to={cta.to}>
+          {cta.label} {ARROW}
+        </Link>
+      )}
+      <span className="gcard__num" aria-hidden="true">
+        {n}
+      </span>
+    </article>
+  )
+}
+
+/** Home: what Nomad is and the six «Я хочу…» entry points (UI prototypes, December 2026). */
+export function Home() {
+  const { me } = useSession()
+  const club = me.clubs.find((c) => c.status !== 'blocked')
+  const runsTournaments = me.clubs.some((c) => c.status !== 'blocked' && (c.role === 'organizer' || c.rights.includes('tournaments')))
+  return (
+    <main className="page home">
+      <section className="home__intro" aria-labelledby="home-title">
+        <h1 id="home-title">{t.home.introTitle}</h1>
+        <p>{t.home.introText}</p>
       </section>
-      <section className="panel stack">
-        <h2>{t.home.findPlayer}</h2>
-        <PlayerSearch placeholder={t.home.findPlaceholder} onPick={(p) => void navigate(`/players/${p.id}`)} />
-      </section>
-      <Async state={home} skeleton={2}>
-        {(h) => (
-          <>
-            {h.live.length > 0 && (
-              <section className="stack">
-                <h2>{t.home.live}</h2>
-                <div className="grid grid--cards">
-                  {h.live.map((x) => (
-                    <TournamentCard key={x.id} slug={x.slug} title={x.title} startsAt={x.startsAt} fee={x.fee} max={x.max_participants} taken={x.taken} restrictions={x.restrictions} club={x.club} status={x.status} />
-                  ))}
-                </div>
-              </section>
-            )}
-            <section className="stack">
-              <div className="row row--between">
-                <h2>{t.home.upcoming}</h2>
-                <Link className="crumb" to="/tournaments">
-                  {t.home.allTournaments} →
-                </Link>
-              </div>
-              {h.upcoming.length ? (
-                <div className="grid grid--cards">
-                  {h.upcoming.map((x) => (
-                    <TournamentCard key={x.id} slug={x.slug} title={x.title} startsAt={x.startsAt} fee={x.fee} max={x.max_participants} taken={x.taken} restrictions={x.restrictions} club={x.club} status={x.status} />
-                  ))}
-                </div>
-              ) : (
-                <p className="empty">{t.home.noUpcoming}</p>
-              )}
-            </section>
-            <div className="grid grid--half">
-              <section className="panel">
-                <div className="panel__head">
-                  <h2>{t.home.top}</h2>
-                  <Link className="crumb" to="/rating">
-                    {t.home.allRating} →
-                  </Link>
-                </div>
-                <ol className="toplist">
-                  {h.topPlayers.map((p) => (
-                    <li key={p.id}>
-                      <Link to={`/players/${p.id}`}>
-                        <span className="rank">{String(p.rank).padStart(2, '0')}</span>
-                        <b>{p.name}</b>
-                        <span className="mono">{p.rating}</span>
-                      </Link>
-                    </li>
-                  ))}
-                </ol>
-              </section>
-              <section className="panel">
-                <div className="panel__head">
-                  <h2>{t.home.clubs}</h2>
-                  <Link className="crumb" to="/clubs">
-                    {t.home.allClubs} →
-                  </Link>
-                </div>
-                <div className="linklist">
-                  {h.clubsWithBooking.map((c) => (
-                    <Link key={c.id} to={`/club/${c.slug}`}>
-                      <div>
-                        <b>{c.name}</b>
-                        <span>{c.city}</span>
-                      </div>
-                      <span className="chip chip--ok">{t.c.booking}</span>
-                    </Link>
-                  ))}
-                  {h.clubsWithBooking.length === 0 && <p className="empty">{t.c.empty}</p>}
-                </div>
-              </section>
-            </div>
-          </>
-        )}
-      </Async>
+
+      <div className="home__choose">
+        <h2>
+          {t.home.titleLead} {t.home.titleAccent}
+        </h2>
+        <p>{t.home.subtitle}</p>
+      </div>
+
+      <p className="kicker">{t.home.forPlayers}</p>
+      <div className="home__players">
+        <RoleCard n="01" hero title={t.home.playTitle} text={t.home.playText} to="/tournaments" cta={{ to: '/tournaments', label: t.home.playCta }} />
+        <RoleCard n="02" title={t.home.trainTitle} text={t.home.trainText} />
+        <RoleCard n="03" title={t.home.bookTitle} text={t.home.bookText} to="/booking" />
+      </div>
+
+      <p className="kicker">{t.home.forPros}</p>
+      <div className="home__pros">
+        <RoleCard n="04" title={t.home.runTitle} text={t.home.runText} to={runsTournaments ? '/manage/tournaments' : '/clubs/new'} />
+        <RoleCard n="05" title={t.home.coachTitle} text={t.home.coachText} />
+        <RoleCard n="06" title={t.home.clubTitle} text={t.home.clubText} to={club ? '/manage' : '/clubs/new'} />
+      </div>
+
+      <Link className="home__rating" to="/rating">
+        {t.home.ratingLink} {ARROW}
+      </Link>
     </main>
   )
 }

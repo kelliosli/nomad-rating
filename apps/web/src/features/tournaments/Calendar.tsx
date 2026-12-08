@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { intlTag, locale } from '../../i18n/locale.ts'
-import { formatTime, localDate } from '../../i18n/format.ts'
+import { formatDate, formatTenge, formatTime, localDate, restrictionLabel } from '../../i18n/format.ts'
 import type { TournamentCard as Card } from '../../api/types.ts'
 import { useSession } from '../../app/auth.tsx'
 import { useApi } from '../../app/hooks.ts'
 import { t } from '../../i18n/index.ts'
-import { Async, Seg, TournamentCard } from '../../ui/kit.tsx'
+import { Async, Seg, StatusChip } from '../../ui/kit.tsx'
 
 type When = 'all' | 'upcoming' | 'live' | 'finished'
 
@@ -75,26 +75,76 @@ function MonthGrid({ rows }: { rows: Card[] }) {
   )
 }
 
-const cards = (rows: Card[], past = false) => (
-  <div className="grid grid--cards">
-    {rows.map((x) => (
-      <TournamentCard
-        key={x.id}
-        slug={x.slug}
-        title={x.title}
-        startsAt={x.startsAt}
-        fee={x.fee}
-        max={x.maxParticipants}
-        taken={x.taken}
-        restrictions={x.restrictions}
-        club={x.club.name}
-        city={x.city}
-        status={x.status}
-        tone={past ? 'past' : x.status === 'running' ? 'live' : undefined}
-      />
-    ))}
-  </div>
-)
+/** One tournament in the list: pills, title, where and seats on the left, fee and the next step on the right. */
+function TournamentRow({ x, past }: { x: Card; past: boolean }) {
+  const live = x.status === 'running'
+  const open = x.status === 'published'
+  const full = x.taken >= x.maxParticipants
+  const limits = restrictionLabel(x.restrictions)
+  return (
+    <article className={`trow${live ? ' trow--live' : ''}${past ? ' trow--past' : ''}`}>
+      <div className="trow__body">
+        <div className="row trow__pills">
+          {open ? <span className="chip chip--ok">{t.t.status.published}</span> : <StatusChip status={x.status} />}
+          {x.isRated && <span className="chip">{t.t.rated}</span>}
+          {limits && <span className="chip chip--holo">{limits}</span>}
+        </div>
+        <Link className="trow__title" to={`/t/${x.slug}`}>
+          {x.title}
+        </Link>
+        <p className="trow__meta">
+          {formatTime(x.startsAt)}–{formatTime(x.estimatedEndAt)} · {x.club.name}
+          {x.city ? ` · ${x.city}` : ''}
+        </p>
+        {!past && <p className="trow__meta">{full && open ? t.t.full : t.t.taken(x.taken, x.maxParticipants)}</p>}
+      </div>
+      <div className="trow__side">
+        <p className="trow__fee">{x.fee ? formatTenge(x.fee) : t.common.free}</p>
+        {live ? (
+          <Link className="button button--primary button--sm" to={`/t/${x.slug}/live`}>
+            {t.t.watchLive} →
+          </Link>
+        ) : (
+          <Link className={`button button--sm${open && !full ? ' button--primary' : ''}`} to={`/t/${x.slug}`}>
+            {open ? (full ? t.t.registerWait : t.t.register) : t.t.details} →
+          </Link>
+        )}
+      </div>
+    </article>
+  )
+}
+
+/** The list grouped by day with the big date on the left (UI prototypes). */
+function cards(rows: Card[], past = false) {
+  const days: [string, Card[]][] = []
+  for (const r of rows) {
+    const d = localDate(new Date(r.startsAt))
+    const last = days.at(-1)
+    if (last && last[0] === d) last[1].push(r)
+    else days.push([d, [r]])
+  }
+  return (
+    <div className="tdays">
+      {days.map(([d, list]) => {
+        const [weekday, date] = formatDate(list[0]!.startsAt).split(', ')
+        return (
+          <section key={d} className="tday">
+            <div className="tday__date">
+              <b>{d.slice(8)}</b>
+              <span className="tday__dow">{weekday}</span>
+              <span className="tday__label">{date}</span>
+            </div>
+            <div className="tday__list">
+              {list.map((x) => (
+                <TournamentRow key={x.id} x={x} past={past} />
+              ))}
+            </div>
+          </section>
+        )
+      })}
+    </div>
+  )
+}
 
 /** «Все» (the default): running and upcoming; finished ones fold out above the «now» line on demand. */
 function AllView({ rows }: { rows: Card[] }) {
@@ -171,6 +221,12 @@ export function Calendar() {
           )}
         </div>
         <div className="filters">
+          <div className="seg" role="group" aria-label={t.t.kind}>
+            <button type="button" aria-pressed="true">
+              {t.t.title}
+            </button>
+            <Link to="/leagues">{t.leagues.title}</Link>
+          </div>
           <Seg
             label={t.t.title}
             value={when}

@@ -7,7 +7,6 @@ import { useSession } from '../../app/auth.tsx'
 import { useApi } from '../../app/hooks.ts'
 import { errorText, t } from '../../i18n/index.ts'
 import { Async, Field, Seg, StatusChip } from '../../ui/kit.tsx'
-import { Avatar } from '../../ui/Avatar.tsx'
 
 type Member = { id: number; name: string; photoUrl: string | null; hasAccount: boolean; birthYear: number; region: string | null; role: string; singles: number | null; doubles: number | null }
 export type Team = {
@@ -61,7 +60,6 @@ function InviteSearch({ team, onDone }: { team: Team; onDone: () => void }) {
       {found.map((p) => (
         <div key={p.id} className="row row--between">
           <span className="withava">
-            <Avatar name={p.name} photoUrl={p.photoUrl} size={24} />
             <span>
               {p.name} <span className="muted small">· {[p.region ?? p.city, p.birthYear, p.rating].filter(Boolean).join(' · ')}</span>
             </span>
@@ -205,7 +203,6 @@ function TeamCard({ team, reload }: { team: Team; reload: () => void }) {
         {team.members.map((m) => (
           <li key={m.id} className="row row--between">
             <span className="withava">
-              <Avatar name={m.name} photoUrl={m.photoUrl} size={28} />
               <span>
                 <Link to={`/players/${m.id}`}>{m.name}</Link> <span className="muted small">· {[m.region, m.birthYear, m.role === 'captain' && t.teams.captain, !m.hasAccount && t.cards.noAccount].filter(Boolean).join(' · ')}</span>
               </span>

@@ -12,7 +12,6 @@ import type {
   StructureFormat,
 } from '../../api/types.ts'
 import { t } from '../../i18n/index.ts'
-import { Avatar } from '../../ui/Avatar.tsx'
 import { CalibTag } from '../rating/widgets.tsx'
 
 /** Organiser tools on the draw (conduct screen only): swap two players, set group places by hand. */
@@ -256,7 +255,6 @@ function GroupMatrix({
                 <tr key={p.entryId} className={cls || undefined}>
                   <td className="gm__no">{i + 1}</td>
                   <th scope="row" className="gm__name">
-                    <Avatar name={p.name} photoUrl={p.photoUrl} size={22} />
                     <Link to={`/players/${p.playerId}`}>{p.name}</Link>
                     <CalibTag e={p} />
                     <PickButton entryId={p.entryId} lock={locks?.[p.entryId]} staff={staff} />
@@ -374,7 +372,6 @@ function Side({
   return (
     <div className={`brk__side${win ? ' is-win' : ''}${lost ? ' is-lost' : ''}${entry ? '' : ' is-tbd'}`}>
       <span className="brk__name">
-        {entry && <Avatar name={entry.name} photoUrl={entry.photoUrl} size={20} />}
         {entry
           ? entry.name
           : isBye

@@ -54,9 +54,8 @@ test('main flow: guest, player, organiser', async ({ page }) => {
     await page.getByRole('link', { name: '+ Создать турнир' }).click()
     await page.getByLabel('Название').fill(title)
     await page.getByLabel('Макс. участников').fill('8')
-    await page.getByRole('button', { name: 'Создать черновик' }).click()
-    await page.getByRole('button', { name: 'Опубликовать' }).click()
-    await expect(page.getByText('Турнир опубликован')).toBeVisible()
+    await page.getByRole('button', { name: 'Создать турнир' }).click()
+    await expect(page.getByText('Идёт запись').first()).toBeVisible()
 
     await page.goto('/tournaments')
     await expect(page.getByRole('link', { name: new RegExp(title) })).toBeVisible()

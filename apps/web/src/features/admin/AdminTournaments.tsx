@@ -62,7 +62,7 @@ type Row = {
 }
 type ListData = { items: Row[]; total: number; page: number; pageSize: number; clubs: { id: number; name: string }[]; cities: { slug: string; name: string }[] }
 
-const STATUSES = ['draft', 'published', 'registration_closed', 'running', 'finished', 'finished_early', 'cancelled']
+const STATUSES = ['published', 'registration_closed', 'running', 'finished', 'finished_early', 'cancelled']
 
 export function AdminTournaments() {
   const [f, setF] = useState({ q: '', status: '', clubId: '', city: '', type: '', from: '', to: '', test: '', archived: '' })
@@ -198,7 +198,7 @@ export function AdminTournaments() {
 
 // Card
 
-type Action = { key: string; allowed: boolean; blocker?: string; reason: boolean; danger?: boolean; confirm?: boolean }
+type Action = { key: string; allowed: boolean; blocker?: string; reason: boolean; danger?: boolean }
 type Card = {
   tournament: {
     id: number
@@ -208,7 +208,6 @@ type Card = {
     status: string
     startsAt: string
     maxParticipants: number
-    minParticipants: number
     description: string
     prizes: string
     commentForPlayers: string
@@ -231,7 +230,7 @@ type Card = {
   actions: Action[]
 }
 
-const STEPS = ['draft', 'published', 'registration_closed', 'running', 'finished']
+const STEPS = ['published', 'registration_closed', 'running', 'finished']
 const TABS = ['control', 'participants', 'draw', 'matches', 'settings', 'rating', 'history'] as const
 type Tab = (typeof TABS)[number]
 
@@ -278,7 +277,7 @@ function Lifecycle({ d, reload }: { d: Card; reload: () => void }) {
   const status = d.tournament.status
   const current = STEPS.indexOf(status === 'finished_early' ? 'finished' : status)
   const act = async (a: Action) => {
-    const json: { reason?: string; startsAt?: string; confirm?: boolean } = {}
+    const json: { reason?: string; startsAt?: string } = {}
     if (a.key === 'postpone') {
       const v = (await ask.prompt(T().newDatePrompt, d.tournament.startsAt.slice(0, 16).replace('T', ' ')))?.trim()
       if (!v) return
@@ -291,10 +290,6 @@ function Lifecycle({ d, reload }: { d: Card; reload: () => void }) {
       if (!r) return
       json.reason = r
     } else if (a.danger && !(await ask.confirm(T().confirmAction(T().actions[a.key] ?? a.key)))) return
-    if (a.confirm) {
-      if (!(await ask.confirm(T().unpublishPaid))) return
-      json.confirm = true
-    }
     if (a.key === 'delete') {
       if (await run(() => api(`/admin/tournaments/${d.tournament.id}`, { method: 'DELETE', json }))) navigate('/admin/tournaments')
       return
@@ -748,7 +743,6 @@ function Settings({ d, reload }: { d: Card; reload: () => void }) {
     title: x.title,
     startsAt: x.startsAt.slice(0, 16),
     maxParticipants: String(x.maxParticipants),
-    minParticipants: String(x.minParticipants),
     description: x.description,
     prizes: x.prizes,
     commentForPlayers: x.commentForPlayers,
@@ -767,7 +761,7 @@ function Settings({ d, reload }: { d: Card; reload: () => void }) {
   const save = () => {
     const common = { title: v.title, description: v.description, prizes: v.prizes, commentForPlayers: v.commentForPlayers, staffComment: v.staffComment, ratingCoefficient: Number(v.ratingCoefficient), reason: reason.trim() || undefined }
     const json = notStarted
-      ? { ...common, startsAt: new Date(v.startsAt).toISOString(), maxParticipants: Number(v.maxParticipants), minParticipants: Number(v.minParticipants), tableIds: tables }
+      ? { ...common, startsAt: new Date(v.startsAt).toISOString(), maxParticipants: Number(v.maxParticipants), tableIds: tables }
       : common
     return run(() => api(`/admin/tournaments/${x.id}`, { method: 'PATCH', json }))
   }
@@ -782,7 +776,6 @@ function Settings({ d, reload }: { d: Card; reload: () => void }) {
               <input type="datetime-local" value={v.startsAt} onChange={(e) => setV({ ...v, startsAt: e.target.value })} />
             </Field>
             {text('maxParticipants', T().fields.max)}
-            {text('minParticipants', T().fields.min)}
           </>
         )}
         {text('ratingCoefficient', T().fields.coefficient)}
