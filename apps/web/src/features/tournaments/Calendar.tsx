@@ -101,7 +101,7 @@ function TournamentRow({ x, past }: { x: Card; past: boolean }) {
       <div className="trow__side">
         <p className="trow__fee">{x.fee ? formatTenge(x.fee) : t.common.free}</p>
         {live ? (
-          <Link className="button button--primary button--sm" to={`/t/${x.slug}/live`}>
+          <Link className="button button--primary button--sm" to={`/t/${x.slug}`}>
             {t.t.watchLive} →
           </Link>
         ) : (
