@@ -168,7 +168,7 @@ function Entries({
                   <Link to={`/players/${p.playerId}`}>{p.name}</Link> <span className="muted small">{p.city}</span>
                 </td>
                 <td className="num muted">{p.birthYear}</td>
-                <td className="num">{p.rating ?? `${p.startLevel} ${t.t.calibrating}`}</td>
+                <td className="num">{p.rating ?? p.startLevel}</td>
                 <td>
                   <span
                     className={`chip ${WAITING.has(p.status) ? 'chip--warn' : GONE.has(p.status) ? 'chip--bad' : 'chip--ok'}`}

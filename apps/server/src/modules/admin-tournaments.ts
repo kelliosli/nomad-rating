@@ -16,7 +16,7 @@ import { intParam, isoDate, parseBody, parseQuery } from '../http/validate.ts'
 import { notify } from '../notify/index.ts'
 import { sendCallCancelled } from '../notify/match.ts'
 import { recalcStatus, requestRecalc } from '../rating/recalc.ts'
-import { isRatingTournament, recalculateFrom } from '../rating/service.ts'
+import { isRatingTournament } from '../rating/service.ts'
 import { bus } from '../realtime/bus.ts'
 import { busyElsewhere } from '../tournaments/busy.ts'
 import { completeStage, finishTournament, recordResult, replaceEntryPlayer, startTournament, withdrawEntry } from '../tournaments/structure.ts'
@@ -260,7 +260,6 @@ adminTournamentsRouter.get(
         commentForPlayers: t.comment_for_players,
         staffComment: t.staff_comment,
         isRated: t.is_rated,
-        ratingCoefficient: Number(t.rating_coefficient),
         isTest: t.is_test,
         archivedAt: t.archived_at,
         postponedAt: t.postponed_at,
@@ -334,7 +333,7 @@ adminTournamentsRouter.post(
           await log({ status: 'finished' }, trx)
         })
         // A tournament returned for corrections was rated again at its new finish: later tournaments are replayed.
-        if (reopened) await requestRecalc(t.id)
+        if (reopened) await requestRecalc({ reason: `tournament ${t.id} finished again`, actorUserId: user.id })
         bus.publish(`tournament:${t.id}`, 'tournament.finished', { tournamentId: t.id })
         break
       }
@@ -342,12 +341,13 @@ adminTournamentsRouter.post(
         if (t.status !== 'finished' && t.status !== 'finished_early') throw conflict('status.transition_not_allowed')
         result = await db.transaction().execute(async (trx) => {
           await trx.selectFrom('tournaments').select('id').where('id', '=', t.id).forUpdate().execute()
-          const replay = await recalculateFrom(trx, t.id, { skip: t.id })
           await trx.updateTable('tournaments').set({ status: 'running', finished_at: null }).where('id', '=', t.id).execute()
           await trx.updateTable('entries').set({ status: 'playing', final_place: null, final_place_to: null, updated_at: new Date() }).where('tournament_id', '=', t.id).where('status', '=', 'completed').execute()
-          await log({ status: 'running', replay }, trx)
-          return { ok: true, replay }
+          await log({ status: 'running' }, trx)
+          return { ok: true, replay: true }
         })
+        // Its rating effect is removed: the history is replayed without it.
+        await requestRecalc({ reason: `tournament ${t.id} returned to running`, actorUserId: user.id })
         await notifyParticipants(t, 'Турнир возвращён в игру для исправлений, итоги и рейтинг будут пересчитаны', why)
         break
       case 'postpone': {
@@ -739,14 +739,12 @@ adminTournamentsRouter.patch(
       comment_for_players: patch.commentForPlayers,
       staff_comment: patch.staffComment,
       cover_url: patch.coverUrl,
-      rating_coefficient: patch.ratingCoefficient,
     }
     if (Object.values(set).every((v) => v === undefined)) throw badRequest('adminT.nothing_to_change')
     await db.transaction().execute(async (trx) => {
       await trx.updateTable('tournaments').set(set).where('id', '=', t.id).execute()
-      await audit({ actorUserId: user.id, clubId: t.club_id, entity: 'tournament', entityId: t.id, action: 'admin.update', reason: why, before: { title: t.title, ratingCoefficient: t.rating_coefficient }, after: set }, trx)
+      await audit({ actorUserId: user.id, clubId: t.club_id, entity: 'tournament', entityId: t.id, action: 'admin.update', reason: why, before: { title: t.title }, after: set }, trx)
     })
-    if (patch.ratingCoefficient != null && (t.status === 'finished' || t.status === 'finished_early')) await requestRecalc(t.id)
     changed(t.id)
     res.json({ ok: true, status: t.status })
   }),
@@ -773,7 +771,7 @@ adminTournamentsRouter.post(
     if (body.action === 'recalc' && !finished) throw conflict('rating.tournament_not_finished')
     if (body.action !== 'recalc') await db.updateTable('tournaments').set({ is_rated: body.action === 'include' }).where('id', '=', t.id).execute()
     await audit({ actorUserId: user.id, clubId: t.club_id, entity: 'tournament', entityId: t.id, action: `admin.rating_${body.action}`, reason: body.reason, before: { isRated: t.is_rated }, after: { isRated: body.action === 'recalc' ? t.is_rated : body.action === 'include' } })
-    if (finished) await requestRecalc(t.id)
+    if (finished) await requestRecalc({ reason: `tournament ${t.id} ${body.action}`, actorUserId: user.id })
     res.json({ ok: true, replay: finished })
   }),
 )

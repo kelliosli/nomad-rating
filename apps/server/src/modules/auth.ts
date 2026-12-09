@@ -4,7 +4,7 @@ import { Router } from 'express'
 import rateLimit from 'express-rate-limit'
 import { z } from 'zod'
 import { START_LEVELS, searchName } from '@nomad/shared'
-import { db, json } from '../db/index.ts'
+import { db } from '../db/index.ts'
 import { hashPassword, verifyPassword } from '../auth/password.ts'
 import { createSession, destroySession } from '../auth/sessions.ts'
 import { requireUser } from '../auth/access.ts'
@@ -14,6 +14,7 @@ import { audit } from '../audit.ts'
 import { issueToken } from '../auth/tokens.ts'
 import { mails, sendMail } from '../mail/index.ts'
 import { selfLevel } from './club-players.ts'
+import { syncStartRating } from '../rating/service.ts'
 
 const registerSchema = z.object({
   email: z.email().max(200),
@@ -44,7 +45,7 @@ export async function currentUserView(userId: number, session?: { activeClubId: 
     .selectFrom('players as p')
     .leftJoin('cities as c', 'c.id', 'p.city_id')
     .leftJoin('player_ratings as r', (j) => j.onRef('r.player_id', '=', 'p.id').on('r.kind', '=', 'singles'))
-    .select(['p.id', 'p.first_name', 'p.last_name', 'p.gender', 'p.birth_year', 'p.middle_name', 'p.hand', 'p.sport_rank', 'p.photo_url', 'p.start_level', 'p.level_status', 'c.name_ru as city', 'r.rating'])
+    .select(['p.id', 'p.first_name', 'p.last_name', 'p.gender', 'p.birth_year', 'p.middle_name', 'p.hand', 'p.sport_rank', 'p.photo_url', 'p.start_level', 'p.level_by_club', 'c.name_ru as city', 'r.rating', 'r.rated_matches', 'r.source'])
     .where('p.user_id', '=', userId)
     .executeTakeFirst()
   const clubs = await db
@@ -67,7 +68,7 @@ export async function currentUserView(userId: number, session?: { activeClubId: 
       // Platform admins skip the questionnaire; club staff only confirm consent.
       needsWelcome: user.platform_role !== 'admin' && (user.consent_at == null || (!player && clubs.length === 0)),
     },
-    player: player ?? null,
+    player: player ? { ...player, level_open: (player.rated_matches ?? 0) === 0 && !['rttf', 'admin', 'calibration'].includes(player.source ?? '') } : null,
     clubs,
     activeClubId: session?.activeClubId ?? clubs[0]?.id ?? null,
   }
@@ -112,7 +113,7 @@ authRouter.post(
           })
           .returning('id')
           .executeTakeFirstOrThrow()
-        await trx.insertInto('player_ratings').values({ player_id: player.id, kind: 'singles', rating: null, calibration: json({ tournaments: 0 }) }).execute()
+        await syncStartRating(trx, player.id)
       }
       return user.id
     })

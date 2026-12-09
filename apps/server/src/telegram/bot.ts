@@ -26,7 +26,6 @@ export const BOT_TEXT = {
     unboundMe: 'Чат не привязан к профилю. Напишите фамилию и имя.',
     unbound: 'Чат не привязан к профилю.',
     rating: 'Рейтинг',
-    calibration: (n: number) => `калибровка (${n}/3)`,
     noMatches: 'Ближайших матчей нет.',
     match: (n: number) => `Матч №${n}`,
     table: (n: number) => `стол ${n}`,
@@ -50,7 +49,6 @@ export const BOT_TEXT = {
     unboundMe: 'Чат профильге байланбаған. Тегіңіз бен атыңызды жазыңыз.',
     unbound: 'Чат профильге байланбаған.',
     rating: 'Рейтинг',
-    calibration: (n: number) => `калибрлеу (${n}/3)`,
     noMatches: 'Жақын арада матч жоқ.',
     match: (n: number) => `№${n} матч`,
     table: (n: number) => `${n}-үстел`,
@@ -74,7 +72,6 @@ export const BOT_TEXT = {
     unboundMe: 'This chat is not linked to a profile. Type your last and first name.',
     unbound: 'This chat is not linked to a profile.',
     rating: 'Rating',
-    calibration: (n: number) => `calibration (${n}/3)`,
     noMatches: 'No upcoming matches.',
     match: (n: number) => `Match #${n}`,
     table: (n: number) => `table ${n}`,
@@ -130,7 +127,7 @@ async function playerOfChat(chatId: number) {
     .selectFrom('telegram_accounts as a')
     .innerJoin('players as p', 'p.id', 'a.player_id')
     .leftJoin('player_ratings as r', (j) => j.onRef('r.player_id', '=', 'p.id').on('r.kind', '=', 'singles'))
-    .select(['p.id', 'p.first_name', 'p.last_name', 'r.rating', 'r.calibration'])
+    .select(['p.id', 'p.first_name', 'p.last_name', 'r.rating'])
     .where('a.chat_id', '=', chatId)
     .executeTakeFirst()
 }
@@ -180,7 +177,7 @@ export function createBot(): Bot | null {
     if (!p) return void (await ctx.reply(t.unboundMe))
     const next = await nearestTournament(p.id)
     const when = next?.starts_at.toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Almaty' })
-    await ctx.reply(`${name(p)}\n${t.rating}: ${p.rating ?? t.calibration(p.calibration?.tournaments ?? 0)}\n${site}/players/${p.id}\n\n${next ? `${t.nearest(next.title, when!)}\n${site}/t/${next.slug}` : t.noTournament}`)
+    await ctx.reply(`${name(p)}\n${t.rating}: ${p.rating ?? '—'}\n${site}/players/${p.id}\n\n${next ? `${t.nearest(next.title, when!)}\n${site}/t/${next.slug}` : t.noTournament}`)
   })
 
   bot.command('next', async (ctx) => {

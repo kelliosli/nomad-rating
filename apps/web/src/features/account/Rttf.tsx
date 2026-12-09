@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Navigate } from 'react-router'
 import { api } from '../../api/client.ts'
-import type { Me } from '../../api/types.ts'
+import type { Me, RatingRules } from '../../api/types.ts'
 import { useSession } from '../../app/auth.tsx'
 import { useApi } from '../../app/hooks.ts'
 import { t } from '../../i18n/index.ts'
@@ -14,6 +14,7 @@ type Mine = { profile: { id: number; full_name: string; rating: number } | null;
 export function RttfClaim() {
   const { me, ready, setMe } = useSession()
   const mine = useApi<Mine>(me.player ? '/rttf/mine' : null)
+  const rules = useApi<RatingRules>('/rating/rules')
   const [q, setQ] = useState(me.player ? `${me.player.last_name} ${me.player.first_name}` : '')
   const [hits, setHits] = useState<RttfHit[] | null>(null)
   const search = useAction()
@@ -26,7 +27,8 @@ export function RttfClaim() {
   return (
     <main className="page page--narrow">
       <h1>{t.rttf.title}</h1>
-      <p className="muted">{t.rttf.lead}</p>
+      {rules.data && <p className="muted">{t.rttf.lead(rules.data.params.rttfA, rules.data.params.rttfB)}</p>}
+      {!player.level_open && !mine.data?.profile && <p className="note">{t.rttf.byAdmin}</p>}
       {mine.data?.profile && (
         <p className="note note--ok">
           {t.rttf.current}: {mine.data.profile.full_name} · RTTF {mine.data.profile.rating}

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import { api } from '../../api/client.ts'
 import { useApi } from '../../app/hooks.ts'
-import { formatDateTime, formatTenge, formatTime } from '../../i18n/format.ts'
+import { formatDate, formatDateTime, formatTenge, formatTime, localDate } from '../../i18n/format.ts'
 import { t } from '../../i18n/index.ts'
 import { ask } from '../../ui/dialogs.tsx'
 import { Async, Field, StatusChip } from '../../ui/kit.tsx'
@@ -29,15 +29,27 @@ export function ClubToday() {
           { n: d.tasks.disputes, label: t.m.taskDisputes, to: 'tournaments', show: can('tournaments') },
           { n: d.tasks.invitations, label: t.m.taskInvitations, to: 'helpers', show: can('organizer') },
         ].filter((x) => x.show && x.n > 0)
+        const bookingDays = new Map<string, Today['bookings']>()
+        for (const b of d.bookings) {
+          const day = localDate(new Date(b.startsAt))
+          bookingDays.set(day, [...(bookingDays.get(day) ?? []), b])
+        }
         return (
           <div className="grid grid--half">
             <section className="panel stack">
-              <h2>{t.m.todayTournaments}</h2>
+              <div className="panel__head">
+                <h2>{can('tournaments') ? <Link to="../tournaments">{t.m.tournaments}</Link> : t.m.tournaments}</h2>
+                {can('tournaments') && club.status !== 'blocked' && (
+                  <Link className="button button--primary button--sm" to="../tournaments/new">
+                    + {t.m.newTournament}
+                  </Link>
+                )}
+              </div>
               {d.tournaments.length ? (
                 d.tournaments.map((x) => (
-                  <p key={x.id} className="row row--between">
-                    <Link to={`tournaments/${x.id}`}>
-                      {formatTime(x.startsAt)} · {x.title}
+                  <p key={x.id} className={`row row--between${localDate(new Date(x.startsAt)) < d.date ? ' muted' : ''}`}>
+                    <Link to={`../tournaments/${x.id}`}>
+                      {formatDateTime(x.startsAt)} · {x.title}
                     </Link>
                     <span className="small muted">
                       {x.checkedIn}/{x.entries} <StatusChip status={x.status} />
@@ -45,7 +57,7 @@ export function ClubToday() {
                   </p>
                 ))
               ) : (
-                <p className="empty">{t.m.noneToday}</p>
+                <p className="empty">{t.m.noneSoon}</p>
               )}
             </section>
             <section className="panel stack">
@@ -53,7 +65,7 @@ export function ClubToday() {
               {tasks.length ? (
                 tasks.map((x) => (
                   <p key={x.label} className="row row--between">
-                    <Link to={x.to}>{x.label}</Link>
+                    <Link to={`../${x.to}`}>{x.label}</Link>
                     <b>{x.n}</b>
                   </p>
                 ))
@@ -62,18 +74,23 @@ export function ClubToday() {
               )}
             </section>
             <section className="panel stack">
-              <h2>{t.m.todayBookings}</h2>
-              {d.bookings.length ? (
-                d.bookings.map((b) => (
-                  <p key={b.id} className="row row--between small">
-                    <span>
-                      {formatTime(b.startsAt)}–{formatTime(b.endsAt)} · {t.t.table} {b.table} · {b.name ?? '—'}
-                    </span>
-                    <StatusChip status={b.status} />
-                  </p>
+              <h2>{can('bookings') ? <Link to="../bookings">{t.m.desk}</Link> : t.m.desk}</h2>
+              {bookingDays.size ? (
+                [...bookingDays].map(([day, list]) => (
+                  <div key={day} className="stack">
+                    <h3 className="small muted">{formatDate(list[0]!.startsAt)}</h3>
+                    {list.map((b) => (
+                      <p key={b.id} className="row row--between small">
+                        <span>
+                          {formatTime(b.startsAt)}–{formatTime(b.endsAt)} · {t.t.table} {b.table} · {b.name ?? '—'}
+                        </span>
+                        <span className="chip">{t.b.status[b.status] ?? b.status}</span>
+                      </p>
+                    ))}
+                  </div>
                 ))
               ) : (
-                <p className="empty">{t.m.noneToday}</p>
+                <p className="empty">{t.m.noneSoon}</p>
               )}
             </section>
             {d.week && (
@@ -85,7 +102,7 @@ export function ClubToday() {
                 <p className="row row--between">
                   {t.finance.collected} <b>{formatTenge(d.week.collected)}</b>
                 </p>
-                <Link to="finance" className="small">
+                <Link to="../finance" className="small">
                   {t.finance.title}
                 </Link>
               </section>

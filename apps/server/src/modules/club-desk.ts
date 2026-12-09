@@ -14,6 +14,8 @@ import { removeFile, saveFile } from '../storage/index.ts'
 export const clubDeskRouter = Router()
 
 const OFFSET_MS = 5 * 3600_000
+/** «Сегодня» shows tournaments of the last N days plus upcoming ones, and bookings for the next N days (issue #31). */
+const DESK_DAYS = 5
 
 /** Start of today and of this week (Monday) in Almaty time. */
 export function almatyDays(now = new Date()) {
@@ -50,9 +52,10 @@ clubDeskRouter.get(
         ])
         .where('t.club_id', '=', clubId)
         .where('t.status', 'not in', ['draft', 'cancelled'])
-        .where('t.starts_at', '>=', d.today)
-        .where('t.starts_at', '<', d.tomorrow)
+        .where('t.parent_id', 'is', null)
+        .where('t.starts_at', '>=', new Date(d.today.getTime() - DESK_DAYS * 86400_000))
         .orderBy('t.starts_at')
+        .limit(50)
         .execute(),
       db
         .selectFrom('bookings as b')
@@ -62,9 +65,9 @@ clubDeskRouter.get(
         .where('b.club_id', '=', clubId)
         .where('b.status', 'in', ['held', 'confirmed', 'arrived', 'no_show'])
         .where('b.starts_at', '>=', d.today)
-        .where('b.starts_at', '<', d.tomorrow)
+        .where('b.starts_at', '<', new Date(d.today.getTime() + DESK_DAYS * 86400_000))
         .orderBy('b.starts_at')
-        .limit(100)
+        .limit(300)
         .execute(),
       organizer || rights.includes('finance')
         ? db

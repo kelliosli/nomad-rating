@@ -3,9 +3,9 @@
 // closed and rated by the same code the product uses; bookings go through createBooking.
 // Historical bookings and check-ins are seeded directly.
 
-import { DEFAULT_BOOKING_SETTINGS, DEFAULT_ELO, emptyCalibration, rttfToElo, seededRandom, simulateMatch } from '@nomad/engine'
+import { DEFAULT_BOOKING_SETTINGS, DEFAULT_RATING, rttfToElo, seededRandom, simulateMatch } from '@nomad/engine'
 import type { BookingSettings, FormatTemplateId, Rng } from '@nomad/engine'
-import { START_LEVELS, addDays, searchName, tenge, utcToZoned, zonedToUtc } from '@nomad/shared'
+import { SELF_LEVELS, START_LEVELS, addDays, searchName, tenge, utcToZoned, zonedToUtc } from '@nomad/shared'
 import { db, json } from '../db/index.ts'
 import type { Transaction } from '../db/index.ts'
 import type { Database, TournamentRestrictions } from '../db/types.ts'
@@ -178,7 +178,7 @@ export async function seedDevData(): Promise<void> {
     .insertInto('platform_settings')
     .values([
       { key: 'commission', value: json({ percent: 8, minimum: null }) },
-      { key: 'elo', value: json(DEFAULT_ELO) },
+      { key: 'rating', value: json(DEFAULT_RATING) },
     ])
     .execute()
 
@@ -289,7 +289,7 @@ export async function seedDevData(): Promise<void> {
     user?: number
     hand?: 'right' | 'left'
   }) => {
-    const levels = Object.values(START_LEVELS)
+    const levels = SELF_LEVELS.map((l) => START_LEVELS[l])
     const startLevel = levels.reduce((best, l) => (Math.abs(l - p.strength) < Math.abs(best - p.strength) ? l : best), levels[0]!)
     const row = await db
       .insertInto('players')
@@ -306,19 +306,9 @@ export async function seedDevData(): Promise<void> {
       })
       .returning('id')
       .executeTakeFirstOrThrow()
-    // RTTF transfer (R-16): rating from our RTTF base, no calibration, K = 40 for 5 matches.
-    const rttfRating = p.rttf ? rttfToElo(Math.round((p.strength + normal(rng, 0, 60) - 700) / 2)) : null
-    await db
-      .insertInto('player_ratings')
-      .values({
-        player_id: row.id,
-        kind: 'singles',
-        rating: rttfRating,
-        source: p.rttf ? 'rttf' : null,
-        max_rating: rttfRating,
-        calibration: json(emptyCalibration()),
-      })
-      .execute()
+    // RTTF transfer (spec 5.6): 1.65 · RTTF + 580; everyone else starts from the chosen level.
+    const rating = p.rttf ? rttfToElo(Math.max(0, Math.round((p.strength + normal(rng, 0, 60) - 580) / 1.65))) : startLevel
+    await db.insertInto('player_ratings').values({ player_id: row.id, kind: 'singles', rating, source: p.rttf ? 'rttf' : 'level', max_rating: rating }).execute()
     players.push({ id: row.id, city: p.city, strength: p.strength, gender: p.gender })
     return row.id
   }
@@ -353,7 +343,7 @@ export async function seedDevData(): Promise<void> {
     .values({ first_name: 'Виктор', last_name: 'Пак', gender: 'm', birth_year: 1956, city_id: cityId.almaty!, start_level: 1000, added_by_club_id: smash.id, claim_code: '480215001', search_name: searchName({ firstName: 'Виктор', lastName: 'Пак' }) })
     .returning('id')
     .executeTakeFirstOrThrow()
-  await db.insertInto('player_ratings').values({ player_id: clubAdded.id, kind: 'singles', rating: null, calibration: json(emptyCalibration()) }).execute()
+  await db.insertInto('player_ratings').values({ player_id: clubAdded.id, kind: 'singles', rating: 1000, source: 'club_level', max_rating: 1000 }).execute()
   players.push({ id: clubAdded.id, city: 'almaty', strength: 1000, gender: 'm' })
   const strength = new Map(players.map((p) => [p.id, p.strength]))
   log(`players: ${players.length}`)
@@ -402,7 +392,7 @@ export async function seedDevData(): Promise<void> {
       fee: tenge(bigOne ? 6000 : 4000),
       include: rng() < 0.85 ? [arman] : [],
     })
-    // The «newbie» account plays only the last weekend: she is still in calibration (2 of 3 tournaments).
+    // The «newbie» account plays only the last weekend.
     if (w === 1) plans[plans.length - 1]!.include!.push(newbie)
     plans.push({ club: clubs[1]!, date: sunday, hour: 12, title: 'Воскресный турнир до 1300', size: 8 + 4 * Math.floor(rng() * 2), template: 'round_robin', restrictions: { ratingMax: 1300 }, fee: tenge(3000), include: w === 1 ? [newbie] : [] })
     plans[plans.length - 1]!.template = formatFor(plans[plans.length - 1]!.size, rng())

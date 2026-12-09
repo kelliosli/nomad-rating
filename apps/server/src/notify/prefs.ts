@@ -10,7 +10,6 @@ export const NOTIFY_TYPES: Record<string, { channels: NotifyChannel[]; mandatory
   tournament_changed: { channels: ['push', 'telegram', 'email'] },
   tournament_reminder: { channels: ['push', 'telegram'] },
   tournament_results: { channels: ['push', 'telegram', 'email'] },
-  calibration_done: { channels: ['push', 'telegram', 'email'] },
   new_tournament: { channels: ['telegram', 'email'] },
   dispute_update: { channels: ['push', 'email'] },
   booking_confirmed: { channels: ['push', 'telegram'] },

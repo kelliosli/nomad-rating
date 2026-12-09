@@ -60,7 +60,7 @@ export async function nextMatchNumber(trx: Trx, tournamentId: number): Promise<n
   return (row?.max ?? 0) + 1
 }
 
-/** Seeding by rating (or start level while calibrating), then the first stage of the format (M-1). */
+/** Seeding by rating, then the first stage of the format (M-1). */
 export async function startTournament(
   trx: Trx,
   tournamentId: number,

@@ -147,7 +147,7 @@ export function PlayerSearch({ onPick, placeholder }: { onPick: (p: PlayerSearch
                 setQ('')
               }}
             >
-              {p.name} <span className="muted small">· {p.birthYear} · {p.city} · {p.rating ?? t.t.calibrating}</span>
+              {p.name} <span className="muted small">· {p.birthYear} · {p.city} · {p.rating ?? '—'}</span>
             </button>
           ))}
         </div>

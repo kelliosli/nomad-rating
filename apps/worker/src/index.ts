@@ -14,6 +14,7 @@ import { runScheduledNotifications } from '@nomad/server/src/jobs/notifications.
 import { deliver } from '@nomad/server/src/notify/index.ts'
 import type { DeliveryJob } from '@nomad/server/src/notify/index.ts'
 import { runRecalc } from '@nomad/server/src/rating/recalc.ts'
+import type { RecalcRequest } from '@nomad/server/src/rating/recalc.ts'
 import { remindBookings } from '@nomad/server/src/jobs/booking-reminders.ts'
 import { loadTemplateOverrides } from '@nomad/server/src/modules/admin-system.ts'
 import { createBot } from '@nomad/server/src/telegram/bot.ts'
@@ -54,7 +55,7 @@ worker.on('failed', (job, err) => logger.error({ job: job?.name, err }, 'job fai
 
 // --- Stage 3 ---
 const notifyWorker = new Worker<DeliveryJob>(QUEUES.notify, (job) => deliver(job.data, job.attemptsMade + 1), { connection, concurrency: 20 })
-const ratingWorker = new Worker<{ tournamentId: number }>(QUEUES.rating, (job) => runRecalc(job.data.tournamentId), { connection, concurrency: 1 })
+const ratingWorker = new Worker<RecalcRequest>(QUEUES.rating, (job) => runRecalc(job.data), { connection, concurrency: 1 })
 for (const w of [notifyWorker, ratingWorker]) w.on('failed', (job, err) => logger.warn({ job: job?.name, attempt: job?.attemptsMade, err: err.message }, 'job failed'))
 const bot = createBot()
 if (bot) void bot.start({ onStart: (me) => logger.info({ bot: me.username }, 'telegram bot started') })

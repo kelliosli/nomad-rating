@@ -8,7 +8,7 @@ import { playerName } from '../modules/players.ts'
 import { entryPlayers, siblingActivity } from './busy.ts'
 import { teamSeedRating } from '../teams/ratings.ts'
 
-export type MatchSide = { entryId: number; playerId: number; userId: number | null; name: string; rating: number | null; calibrating: boolean; startLevel: number }
+export type MatchSide = { entryId: number; playerId: number; userId: number | null; name: string; rating: number | null; startLevel: number }
 
 async function context(t: Tournament) {
   const tables = await db.selectFrom('hall_tables').select(['id', 'number']).where('id', 'in', t.table_ids.length ? t.table_ids : [0]).orderBy('number').execute()
@@ -24,7 +24,7 @@ async function context(t: Tournament) {
   const members = memberIds.length ? await db.selectFrom('players').select(['id', 'first_name', 'last_name']).where('id', 'in', memberIds).execute() : []
   const memberName = new Map(members.map((p) => [p.id, playerName(p)]))
   const side = new Map<number, MatchSide>(
-    entries.map((e) => [e.id, { entryId: e.id, playerId: e.player_id, userId: e.user_id, name: playerName(e), rating: e.rating_at_start ?? e.rating, calibrating: e.rating == null, startLevel: e.start_level }]),
+    entries.map((e) => [e.id, { entryId: e.id, playerId: e.player_id, userId: e.user_id, name: playerName(e), rating: e.rating_at_start ?? e.rating, startLevel: e.start_level }]),
   )
   const matches = await db.selectFrom('matches').selectAll().where('tournament_id', '=', t.id).orderBy('number').execute()
   const tableNumber = new Map(tables.map((x) => [x.id, x.number]))
@@ -69,7 +69,6 @@ export async function conductState(t: Tournament) {
     status: entry.status,
     seed: entry.seed,
     checkedInAt: entry.checked_in_at,
-    calibrating: entry.rating == null,
     members: entry.roster?.length ? entry.roster.map((id) => ({
       playerId: id, name: memberName.get(id) ?? '', present: entry.checked_in_players.includes(id),
     })) : null,

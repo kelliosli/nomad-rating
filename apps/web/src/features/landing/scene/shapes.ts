@@ -80,7 +80,7 @@ export function galaxyPoints(count: number, rand: Rand): Float32Array {
 // --- Rating chart ------------------------------------------------------------------------
 const CHART = { x0: -2.9, x1: 2.9, y0: -1.25, y1: 1.35 }
 
-/** Rating curve: grows with a few dips (calibration, then Elo). t ∈ [0, 1]. */
+/** Rating curve: grows with a few dips (then Elo). t ∈ [0, 1]. */
 export function chartCurve(t: number): [number, number, number] {
   const x = CHART.x0 + (CHART.x1 - CHART.x0) * t
   const trend = Math.pow(t, 1.3) * 2.1

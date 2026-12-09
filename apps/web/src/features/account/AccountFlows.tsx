@@ -8,10 +8,10 @@ import { useSession } from '../../app/auth.tsx'
 import { useApi } from '../../app/hooks.ts'
 import { errorText, t } from '../../i18n/index.ts'
 import { ask } from '../../ui/dialogs.tsx'
-import { SPORT_RANKS } from '@nomad/shared'
+import { SPORT_RANKS, levelKey } from '@nomad/shared'
 import { Async, Field } from '../../ui/kit.tsx'
 import { PhotoEditor } from '../../ui/Avatar.tsx'
-import { afterLogin, homeOf, returnTarget, safePath } from './Auth.tsx'
+import { SelfLevelSelect, afterLogin, homeOf, returnTarget, safePath } from './Auth.tsx'
 
 /** busy / error / ok state around one async action. */
 export function useAction() {
@@ -197,13 +197,7 @@ export function Welcome() {
               </select>
             </Field>
             <Field label={t.a.startLevel}>
-              <select name="startLevel" defaultValue="amateur">
-                {Object.entries(t.a.levels).map(([k, v]) => (
-                  <option key={k} value={k}>
-                    {v}
-                  </option>
-                ))}
-              </select>
+              <SelfLevelSelect />
             </Field>
           </>
         )}
@@ -435,6 +429,7 @@ export function ProfileEdit() {
   if (ready && !me.user) return <Navigate to="/login" state={{ from: '/me/profile' }} replace />
   const p = me.player
   if (!p) return ready ? <Navigate to="/welcome" replace /> : null
+  const levelFixed = p.level_by_club && p.start_level > 1600
   return (
     <main className="page page--narrow">
       <h1>{t.acc.profileEdit}</h1>
@@ -455,7 +450,7 @@ export function ProfileEdit() {
                   cityId: Number(f.get('cityId')),
                   hand: f.get('hand') || null,
                   sportRank: f.get('sportRank') || null,
-                  ...(p.rating == null && { startLevel: f.get('startLevel') }),
+                  ...(p.level_open && !levelFixed && { startLevel: f.get('startLevel') }),
                 },
               }),
             )
@@ -510,18 +505,20 @@ export function ProfileEdit() {
             ))}
           </select>
         </Field>
-        {p.rating == null && (
-          <Field label={t.a.startLevel}>
-            <select name="startLevel" defaultValue={p.level_status === 'pending' ? 'ranked' : (Object.keys(t.a.levels).find((k) => t.a.levels[k]?.includes(`(${p.start_level})`)) ?? 'amateur')}>
-              {Object.entries(t.a.levels).map(([k, v]) => (
-                <option key={k} value={k}>
-                  {v}
-                </option>
-              ))}
-            </select>
-          </Field>
+        {levelFixed ? (
+          <>
+            <Field label={t.a.startLevel}>
+              <input value={t.a.levels[levelKey(p.start_level)] ?? String(p.start_level)} readOnly />
+            </Field>
+            <p className="note field--wide">{t.a.levelByClub}</p>
+          </>
+        ) : (
+          p.level_open && (
+            <Field label={t.a.startLevel}>
+              <SelfLevelSelect value={levelKey(p.start_level)} />
+            </Field>
+          )
         )}
-        {(p.level_status === 'pending' || p.level_status === 'rejected') && <p className={`note field--wide${p.level_status === 'rejected' ? ' note--error' : ''}`}>{p.level_status === 'pending' ? t.a.levelPending : t.a.levelRejected}</p>}
         <div className="field--wide">{save.notes}</div>
         <button className="button button--primary field--wide" disabled={save.busy}>
           {t.common.save}

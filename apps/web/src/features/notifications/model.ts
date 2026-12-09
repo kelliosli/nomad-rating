@@ -21,17 +21,6 @@ export function describe(n: NotificationItem): { title: string; text: string; li
   switch (n.type) {
     case 'match_call':
       return { title: `${t.notif.types.match_call}${d.table ? ` · ${t.rating2.table.toLowerCase()} ${s(d.table)}` : ''}`, text: [title, d.opponent && `${t.rating2.opponent}: ${s(d.opponent)}`].filter(Boolean).join(' · '), link }
-    case 'calibration_done':
-      return {
-        title: `${t.notif.types.calibration_done}: ${s(d.rating)}`,
-        text:
-          d.bestWin != null && d.worstLoss != null
-            ? `(${s(d.bestWin)} + ${s(d.worstLoss)}) / 2 = ${s(d.rating)}`
-            : d.bestWin != null
-              ? `${s(d.bestWin)} + 100 = ${s(d.rating)}`
-              : `${s(d.worstLoss)} − 100 = ${s(d.rating)}`,
-        link: null,
-      }
     case 'tournament_results':
       return { title: `${t.notif.types.tournament_results}: ${title}`, text: `${t.t.place}: ${s(d.place) || '—'}${d.delta != null ? ` · ${Number(d.delta) > 0 ? '+' : ''}${s(d.delta)}` : ''}`, link }
     case 'tournament_reminder':

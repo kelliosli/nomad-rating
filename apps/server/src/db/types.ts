@@ -68,6 +68,7 @@ export interface PlayersTable {
   photo_url: string | null
   sport_rank: string | null
   start_level: Generated<number>
+  level_by_club: Generated<boolean>
   added_by_club_id: number | null
   claim_code: string | null
   requested_level: number | null
@@ -78,20 +79,24 @@ export interface PlayersTable {
   updated_at: DefaultTimestamp
 }
 
+export type RatingSource = 'level' | 'club_level' | 'calibration' | 'rttf' | 'admin'
+
+/** Legacy calibration progress (spec 7.4); `{}` for everyone outside that segment. */
 export type CalibrationJson = {
+  level?: number
   tournaments?: number
   bestWin?: number | null
   worstLoss?: number | null
-  bestWinMatch?: string | null
-  worstLossMatch?: string | null
 }
 
 export interface PlayerRatingsTable {
   player_id: number
   kind: 'singles' | 'doubles'
   rating: number | null
-  source: 'calibration' | 'rttf' | 'admin' | null
+  source: RatingSource | null
+  /** Official (rated) matches on Nomad: drives the novice K bonus. */
   rated_matches: Generated<number>
+  return_left: Generated<number>
   tournaments: Generated<number>
   matches: Generated<number>
   wins: Generated<number>
@@ -521,6 +526,8 @@ export interface Database {
   series: SeriesTable
   recurring_blocks: RecurringBlocksTable
   rating_adjustments: RatingAdjustmentsTable
+  rating_legacy_calibration: RatingLegacyCalibrationTable
+  rating_backups: RatingBackupsTable
   teams: TeamsTable
   team_members: TeamMembersTable
   team_invitations: TeamInvitationsTable
@@ -647,8 +654,9 @@ export interface RttfClaimsTable {
 /** Full player_ratings row values, stored in snapshots so a replay can restore the state before a tournament. */
 export type RatingStateJson = {
   rating: number | null
-  source: 'calibration' | 'rttf' | 'admin' | null
+  source: RatingSource | null
   rated_matches: number
+  return_left?: number
   tournaments: number
   matches: number
   wins: number
@@ -781,6 +789,7 @@ export interface RecurringBlocksTable {
 export interface RatingAdjustmentsTable {
   id: Id
   player_id: number
+  kind: Generated<'singles' | 'doubles'>
   rating_before: number | null
   rating_after: number
   from_tournament_id: number | null
@@ -986,5 +995,19 @@ export interface LeagueFixturesTable {
   technical: 'home' | 'away' | 'both' | null
   rating_home: number | null
   rating_away: number | null
+  rated_at: Timestamp | null
   created_at: DefaultTimestamp
+}
+
+export interface RatingLegacyCalibrationTable {
+  player_id: number
+  kind: 'singles' | 'doubles'
+}
+
+export interface RatingBackupsTable {
+  id: Generated<number>
+  created_at: DefaultTimestamp
+  created_by: number | null
+  reason: string
+  data: Json<unknown>
 }

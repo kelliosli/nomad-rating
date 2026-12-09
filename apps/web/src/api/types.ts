@@ -64,7 +64,7 @@ export type Me = {
     mfaRequired?: boolean
     needsWelcome?: boolean
   } | null
-  player: { id: number; first_name: string; last_name: string; middle_name: string | null; gender: 'm' | 'f'; birth_year: number; hand: 'right' | 'left' | null; sport_rank: SportRank | null; photo_url: string | null; start_level: number; level_status: 'pending' | 'confirmed' | 'rejected' | null; city: string | null; rating: number | null } | null
+  player: { id: number; first_name: string; last_name: string; middle_name: string | null; gender: 'm' | 'f'; birth_year: number; hand: 'right' | 'left' | null; sport_rank: SportRank | null; photo_url: string | null; start_level: number; level_by_club: boolean; level_open: boolean; city: string | null; rating: number | null } | null
   clubs: { id: number; slug: string; name: string; status: string; role: 'organizer' | 'helper'; rights: ClubRight[] }[]
   activeClubId?: number | null
 }
@@ -96,7 +96,6 @@ export type Participant = {
   city: string | null
   birthYear: number
   rating: number | null
-  calibrating: boolean
   startLevel: number
   status: string
   waitlistPosition: number | null
@@ -109,7 +108,7 @@ export type Participant = {
   ratingChange?: { delta: number | null; rating_after: number | null; calibrated: boolean } | null
 }
 
-export type EntryRef = { entryId: number; playerId: number; name: string; rating: number | null; seed: number | null; calibrating?: boolean; startLevel?: number; photoUrl?: string | null }
+export type EntryRef = { entryId: number; playerId: number; name: string; rating: number | null; seed: number | null; startLevel?: number; photoUrl?: string | null }
 
 export type MatchView = {
   id: number
@@ -192,7 +191,7 @@ export type TournamentDetail = {
   /** Main tournament of the day; null when the tournament has no categories. */
   event: { id: number; slug: string; title: string; startsAt: string } | null
   categories: TournamentCategory[]
-  eventParticipants: { playerId: number; name: string; city: string | null; rating: number | null; calibrating: boolean; startLevel: number; categories: number[] }[]
+  eventParticipants: { playerId: number; name: string; city: string | null; rating: number | null; startLevel: number; categories: number[] }[]
   type: string
   status: string
   startsAt: string
@@ -226,7 +225,6 @@ export type TournamentDetail = {
 
 export type RatingRow = {
   rank: number | null
-  calibrating?: boolean
   id: number
   name: string
   photoUrl?: string | null
@@ -234,16 +232,19 @@ export type RatingRow = {
   birthYear: number
   city: string | null
   rating: number | null
-  provisional: boolean
   change30d: number | null
   matches: number
   winRate: number | null
 }
 
+export const RATING_PARAMS = ['divisor', 'kBase', 'youthBonus', 'youthAge', 'juniorBonus', 'juniorAge', 'noviceBonus', 'noviceMatches', 'returnBonus', 'returnMatches', 'breakDays', 'floor', 'rttfA', 'rttfB', 'minParticipants', 'correctionHours', 'inactiveDays'] as const
+export type RatingParams = Record<(typeof RATING_PARAMS)[number], number>
+export type RatingRules = { params: RatingParams; levels: Record<string, number> }
+export type RecalcStatus = { running: boolean; reason?: string; since?: string; lastMs?: number; lastResult?: { tournaments: number; fixtures: number; players: number }; lastError?: string; finishedAt?: string }
+
 export type PlayerRating = {
   kind: 'singles' | 'doubles'
   rating: number | null
-  provisional: boolean
   maxRating: number | null
   tournaments: number
   matches: number
@@ -251,12 +252,16 @@ export type PlayerRating = {
   winRate: number | null
   placeOverall: number | null
   placeCity: number | null
-  calibration: { played: number; of: number; startLevel: number } | null
+  source: 'level' | 'club_level' | 'calibration' | 'rttf' | 'admin' | null
+  startRating: boolean
+  myK: null | { k: number; parts: { base: number; youth: number; junior: number; novice: number; comeback: number }; officialMatches: number; noviceMatches: number; returnLeft: number }
 }
 
 export type PlayerProfile = {
   id: number
   name: string
+  startLevel: number
+  levelByClub: boolean
   gender: 'm' | 'f'
   birthYear: number
   hand: 'right' | 'left' | null
@@ -270,7 +275,7 @@ export type PlayerProfile = {
 
 export type RatingPoint = { tournamentId: number; title: string; slug: string; date: string; rating: number; delta: number | null; place: number | null }
 
-export type PlayerTournament = { tournamentId: number; slug: string; title: string; date: string; club: string; place: number | null; placeTo: number | null; wins: number; losses: number; delta: number; ratingAfter: number | null }
+export type PlayerTournament = { tournamentId: number; slug: string; title: string; date: string; club: string; place: number | null; placeTo: number | null; wins: number; losses: number; delta: number; calibrated: boolean; ratingAfter: number | null }
 
 export type PlayerMatch = {
   matchId: number
@@ -363,7 +368,7 @@ export type MyClub = { id: number; slug: string; name: string; status: string; r
 
 export type ManageTournament = { id: number; slug: string; title: string; status: string; starts_at: string; fee: number; max_participants: number; taken: number }
 
-export type ClubPlayer = { id: number; name: string; birthYear: number; gender: 'm' | 'f'; city: string | null; rating: number | null; startLevel: number; requestedLevel: number | null; levelStatus: 'pending' | 'confirmed' | 'rejected' | null; hasAccount: boolean; addedByClub: boolean; photoUrl: string | null; tournaments: number; bookingNoShows: number }
+export type ClubPlayer = { id: number; name: string; birthYear: number; gender: 'm' | 'f'; city: string | null; rating: number | null; startLevel: number; levelByClub: boolean; levelOpen: boolean; hasAccount: boolean; addedByClub: boolean; photoUrl: string | null; tournaments: number; bookingNoShows: number }
 
 export type DeskBooking = {
   id: number

@@ -31,12 +31,20 @@ const ALIASES = {
 const GENDER: Record<string, 'm' | 'f'> = { м: 'm', муж: 'm', мужской: 'm', m: 'm', male: 'm', ж: 'f', жен: 'f', женский: 'f', f: 'f', female: 'f' }
 const LEVEL_WORDS: Record<string, StartLevel> = { новичок: 'novice', любитель: 'amateur', опытный: 'experienced', сильный: 'advanced', разрядник: 'ranked' }
 
-function level(value: string): StartLevel | null {
+/**
+ * Spec 5.5: a level number anywhere in the text («Сильный разрядник (1800)»), else a word. «Сильный разрядник»
+ * without a number is ambiguous (1800/2000/2200) and is an error, not «сильный» = 1400.
+ */
+function level(value: string): StartLevel | 'strong_ambiguous' | null {
   if (!value) return 'amateur'
   const v = normalizeText(value)
   if (v in START_LEVELS) return v as StartLevel
-  const byNumber = Object.entries(START_LEVELS).find(([, n]) => String(n) === v)
-  if (byNumber) return byNumber[0] as StartLevel
+  const numbers = v.match(/\d+/g)
+  if (numbers) {
+    if (numbers.length !== 1) return null
+    return (Object.entries(START_LEVELS).find(([, n]) => String(n) === numbers[0])?.[0] as StartLevel | undefined) ?? null
+  }
+  if (/^сильный\s+разрядник/.test(v)) return 'strong_ambiguous'
   return Object.entries(LEVEL_WORDS).find(([w]) => v.startsWith(w))?.[1] ?? null
 }
 
@@ -62,8 +70,10 @@ export function validateImportRows(table: string[][], cities: { id: number; name
     if (!cityId) errors.push('import.city')
     const email = get('email') || null
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.push('import.email')
-    const startLevel = level(get('startLevel'))
-    if (!startLevel) errors.push('import.level')
+    const parsed = level(get('startLevel'))
+    if (!parsed) errors.push('import.level')
+    if (parsed === 'strong_ambiguous') errors.push('import.level_strong_number')
+    const startLevel = parsed === 'strong_ambiguous' ? null : parsed
     return {
       row: i + 2,
       errors,

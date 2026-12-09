@@ -213,7 +213,6 @@ type Card = {
     commentForPlayers: string
     staffComment: string
     isRated: boolean
-    ratingCoefficient: number
     isTest: boolean
     archivedAt: string | null
     postponedAt: string | null
@@ -747,7 +746,6 @@ function Settings({ d, reload }: { d: Card; reload: () => void }) {
     prizes: x.prizes,
     commentForPlayers: x.commentForPlayers,
     staffComment: x.staffComment,
-    ratingCoefficient: String(x.ratingCoefficient),
   })
   const [tables, setTables] = useState(x.tableIds)
   const [reason, setReason] = useState('')
@@ -759,7 +757,7 @@ function Settings({ d, reload }: { d: Card; reload: () => void }) {
     </Field>
   )
   const save = () => {
-    const common = { title: v.title, description: v.description, prizes: v.prizes, commentForPlayers: v.commentForPlayers, staffComment: v.staffComment, ratingCoefficient: Number(v.ratingCoefficient), reason: reason.trim() || undefined }
+    const common = { title: v.title, description: v.description, prizes: v.prizes, commentForPlayers: v.commentForPlayers, staffComment: v.staffComment, reason: reason.trim() || undefined }
     const json = notStarted
       ? { ...common, startsAt: new Date(v.startsAt).toISOString(), maxParticipants: Number(v.maxParticipants), tableIds: tables }
       : common
@@ -778,7 +776,6 @@ function Settings({ d, reload }: { d: Card; reload: () => void }) {
             {text('maxParticipants', T().fields.max)}
           </>
         )}
-        {text('ratingCoefficient', T().fields.coefficient)}
         {text('description', T().fields.description, true)}
         {text('prizes', T().fields.prizes, true)}
         {text('commentForPlayers', T().fields.comment, true)}

@@ -339,7 +339,6 @@ export async function participants(tournamentId: number) {
         birthYear: r.birth_year,
         photoUrl: r.photo_url,
         rating,
-        calibrating: r.rating == null,
         startLevel: r.start_level,
         status: STATUS_FOR_PUBLIC[r.status] ?? r.status,
         waitlistPosition: r.waitlist_position,
@@ -367,7 +366,7 @@ export async function structure(t: Tournament, options: { staff?: boolean } = {}
         .select(['e.id', 'e.status', 'p.id as player_id', 'p.first_name', 'p.last_name', 'p.start_level', 'p.photo_url', 'r.rating', 'e.rating_at_start', 'e.seed', 'tm.name as team_name'])
         .where('e.tournament_id', '=', t.id)
         .execute()
-    ).map((e) => [e.id, { entryId: e.id, playerId: e.player_id, name: e.team_name ?? playerName(e), rating: e.rating_at_start, seed: e.seed, withdrew: e.status === 'withdrew', calibrating: !e.team_name && e.rating == null, startLevel: e.start_level, photoUrl: e.team_name ? null : e.photo_url }]),
+    ).map((e) => [e.id, { entryId: e.id, playerId: e.player_id, name: e.team_name ?? playerName(e), rating: e.rating_at_start, seed: e.seed, withdrew: e.status === 'withdrew', startLevel: e.start_level, photoUrl: e.team_name ? null : e.photo_url }]),
   )
   const matches = await db
     .selectFrom('matches as m')
@@ -480,9 +479,9 @@ async function eventView(t: Tournament, playerId: number | null, isStaff: boolea
     .where('e.tournament_id', 'in', ids)
     .where('e.status', 'in', [...ENTRY_ACTIVE])
     .execute()
-  const byPlayer = new Map<number, { playerId: number; name: string; city: string | null; rating: number | null; calibrating: boolean; startLevel: number; categories: number[] }>()
+  const byPlayer = new Map<number, { playerId: number; name: string; city: string | null; rating: number | null; startLevel: number; categories: number[] }>()
   for (const e of entries) {
-    const row = byPlayer.get(e.id) ?? { playerId: e.id, name: playerName(e), city: e.city, rating: e.rating_at_start ?? e.rating, calibrating: e.rating == null, startLevel: e.start_level, categories: [] }
+    const row = byPlayer.get(e.id) ?? { playerId: e.id, name: playerName(e), city: e.city, rating: e.rating_at_start ?? e.rating, startLevel: e.start_level, categories: [] }
     row.categories.push(e.tournament_id)
     byPlayer.set(e.id, row)
   }
@@ -558,7 +557,6 @@ tournamentsRouter.get(
       staffComment: isStaff ? t.staff_comment : undefined,
       coverUrl: t.cover_url,
       isRated: t.is_rated,
-      ratingCoefficient: Number(t.rating_coefficient),
       refundRules: t.refund_rules,
       settings: isStaff
         ? { scoreEntry: 'staff', checkinWindowMinutes: 60, waitlist: settings.waitlist !== false, ...settings }
@@ -641,8 +639,6 @@ export const createSchema = z.object({
   coverUrl: z.string().url().nullable().optional(),
   tableIds: z.array(z.number().int()).optional(),
   isRated: z.boolean().default(true),
-  /** Rating coefficient of the tournament (spec 5), e.g. 1.25 for a season final. */
-  ratingCoefficient: z.number().min(0.5).max(2).optional(),
   refundRules: z.array(z.object({ hoursBefore: z.number().int().min(0), percent: z.number().int().min(0).max(100) })).optional(),
   settings: z
     .object({
@@ -746,7 +742,6 @@ export async function createTournament(trx: Trx, clubId: number, userId: number 
       refund_rules: json(input.refundRules ?? defaults.refundRules ?? DEFAULT_REFUND),
       table_ids: tableIds,
       is_rated: input.isRated,
-      rating_coefficient: input.ratingCoefficient ?? 1,
       series_id: input.seriesId ?? null,
       created_by: userId,
     })

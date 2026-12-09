@@ -43,7 +43,7 @@ export type HallState = {
   telegram: Record<number, 'sent' | 'failed' | 'none'>
 }
 
-export type ConductEntry ={ entryId: number; playerId: number; name: string; status: string; seed: number | null; checkedInAt: string | null; members: { playerId: number; name: string; present: boolean }[] | null; rating: number; calibrating: boolean }
+export type ConductEntry ={ entryId: number; playerId: number; name: string; status: string; seed: number | null; checkedInAt: string | null; members: { playerId: number; name: string; present: boolean }[] | null; rating: number }
 
 export type PreparationState = {
   attendanceRevision: string

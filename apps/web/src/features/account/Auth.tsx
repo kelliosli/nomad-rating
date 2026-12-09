@@ -8,6 +8,19 @@ import { useSession } from '../../app/auth.tsx'
 import { errorText, t } from '../../i18n/index.ts'
 import { useApi } from '../../app/hooks.ts'
 import { Field } from '../../ui/kit.tsx'
+import { SELF_LEVELS } from '@nomad/shared'
+
+export function SelfLevelSelect({ value = 'amateur' }: { value?: string }) {
+  return (
+    <select name="startLevel" defaultValue={(SELF_LEVELS as readonly string[]).includes(value) ? value : 'amateur'}>
+      {SELF_LEVELS.map((k) => (
+        <option key={k} value={k}>
+          {t.a.levels[k]}
+        </option>
+      ))}
+    </select>
+  )
+}
 
 /** R-21: only same-site paths are accepted as return targets. */
 export const safePath = (v: string | null | undefined) => (v && /^\/(?!\/)/.test(v) ? v : undefined)
@@ -141,13 +154,7 @@ export function Register() {
           </select>
         </Field>
         <Field label={t.a.startLevel}>
-          <select name="startLevel" defaultValue="amateur">
-            {Object.entries(t.a.levels).map(([k, v]) => (
-              <option key={k} value={k}>
-                {v}
-              </option>
-            ))}
-          </select>
+          <SelfLevelSelect />
         </Field>
         <Field label={t.a.email} wide>
           <input name="email" type="email" autoComplete="email" required />

@@ -3,11 +3,13 @@
 import { Router } from 'express'
 import { z } from 'zod'
 import { CLUB_RIGHTS, DEFAULT_COMMISSION, START_LEVELS } from '@nomad/shared'
-import { DEFAULT_ELO } from '@nomad/engine'
+import { DEFAULT_RATING } from '@nomad/engine'
 import { audit } from '../audit.ts'
 import { requirePlatformAdmin } from '../auth/access.ts'
 import { db, json } from '../db/index.ts'
-import { handler, notFound } from '../http/errors.ts'
+import { conflict, handler, notFound } from '../http/errors.ts'
+import { recalcStatus, requestRecalc } from '../rating/recalc.ts'
+import { enableNewRules, transitionSummary } from '../rating/transition.ts'
 import { intParam, isoDate, parseBody, parseQuery } from '../http/validate.ts'
 import { setTemplateOverrides } from '../notify/text.ts'
 
@@ -15,21 +17,34 @@ export const adminSystemRouter = Router()
 export const publicSettingsRouter = Router()
 
 const text = z.string().max(2000)
+const kInt = z.number().int().min(0).max(100)
+const age = z.number().int().min(1).max(100)
+/** Saving these replays the whole rating history (spec 8). */
+const RATING_KEYS = new Set(['rating', 'levels'])
 const SETTINGS = {
-  elo: z.object({
-    kProvisional: z.number().int().min(1).max(100),
-    provisionalMatches: z.number().int().min(0).max(100),
-    kStandard: z.number().int().min(1).max(100),
-    kHigh: z.number().int().min(1).max(100),
-    highThreshold: z.number().int().min(100).max(4000),
-    rttfProvisionalMatches: z.number().int().min(0).max(100),
+  // Spec 8: every number of the rules; bounds as the spec lists them.
+  rating: z.object({
+    divisor: z.number().int().min(100).max(1000),
+    kBase: kInt,
+    youthBonus: kInt,
+    youthAge: age,
+    juniorBonus: kInt,
+    juniorAge: age,
+    noviceBonus: kInt,
+    noviceMatches: kInt,
+    returnBonus: kInt,
+    returnMatches: kInt,
+    breakDays: z.number().int().min(1).max(3650),
     floor: z.number().int().min(0).max(1000),
-    calibrationTournaments: z.number().int().min(1).max(10),
-    calibrationFallback: z.number().int().min(0).max(500),
     rttfA: z.number().min(0).max(10),
     rttfB: z.number().min(-2000).max(2000),
+    minParticipants: z.number().int().min(2).max(64),
+    correctionHours: z.number().int().min(0).max(24 * 60),
+    inactiveDays: z.number().int().min(1).max(3650),
   }),
-  levels: z.record(z.enum(Object.keys(START_LEVELS) as [string, ...string[]]), z.number().int().min(100).max(3000)),
+  levels: z
+    .object(Object.fromEntries(Object.keys(START_LEVELS).map((k) => [k, z.number().int().min(100).max(3000)])) as Record<keyof typeof START_LEVELS, z.ZodNumber>)
+    .refine((v) => Object.keys(START_LEVELS).every((k, i, keys) => i === 0 || v[k as keyof typeof v] >= v[keys[i - 1] as keyof typeof v]), { message: 'settings.levels_order' }),
   commission: z.object({ percent: z.number().min(0).max(50), minimum: z.number().int().min(0).nullable() }),
   holds: z.object({ entryMinutes: z.number().int().min(5).max(120), waitlistMinutes: z.number().int().min(5).max(240), payoutHoldDays: z.number().int().min(0).max(60) }),
   notify_templates: z.record(z.string().max(60), z.object({ title: text.optional(), body: text.optional() })),
@@ -38,7 +53,7 @@ const SETTINGS = {
 type SettingKey = keyof typeof SETTINGS
 
 const DEFAULTS: Record<SettingKey, unknown> = {
-  elo: DEFAULT_ELO,
+  rating: DEFAULT_RATING,
   levels: START_LEVELS,
   commission: DEFAULT_COMMISSION,
   holds: { entryMinutes: 15, waitlistMinutes: 30, payoutHoldDays: 3 },
@@ -46,9 +61,12 @@ const DEFAULTS: Record<SettingKey, unknown> = {
   texts: { ru: {}, kk: {}, en: {} },
 }
 
+/** Rating settings gain new keys over time: stored values are laid over the defaults. */
+const merged = (k: SettingKey, value: unknown) => (value == null ? DEFAULTS[k] : RATING_KEYS.has(k) ? { ...(DEFAULTS[k] as object), ...(value as object) } : value)
+
 async function readSettings() {
   const rows = await db.selectFrom('platform_settings').select(['key', 'value', 'updated_at']).where('key', 'in', Object.keys(SETTINGS)).execute()
-  return Object.fromEntries((Object.keys(SETTINGS) as SettingKey[]).map((k) => [k, rows.find((r) => r.key === k)?.value ?? DEFAULTS[k]])) as Record<SettingKey, unknown>
+  return Object.fromEntries((Object.keys(SETTINGS) as SettingKey[]).map((k) => [k, merged(k, rows.find((r) => r.key === k)?.value)])) as Record<SettingKey, unknown>
 }
 
 /** Loads admin-edited notification templates into the renderer (server start and after every save). */
@@ -72,6 +90,7 @@ adminSystemRouter.put(
     const key = z.enum(Object.keys(SETTINGS) as [SettingKey, ...SettingKey[]]).parse(req.params.key)
     const value = parseBody(SETTINGS[key] as z.ZodType, req)
     const before = (await readSettings())[key]
+    if (RATING_KEYS.has(key) && JSON.stringify({ ...(before as object), ...(value as object) }) === JSON.stringify(before)) return void res.json(value)
     await db
       .insertInto('platform_settings')
       .values({ key, value: json(value) })
@@ -79,6 +98,7 @@ adminSystemRouter.put(
       .execute()
     await audit({ actorUserId: admin.id, entity: 'platform_setting', entityId: key, action: 'update', before, after: value })
     if (key === 'notify_templates') await loadTemplateOverrides()
+    if (RATING_KEYS.has(key)) await requestRecalc({ reason: `setting ${key} changed`, actorUserId: admin.id })
     res.json(value)
   }),
 )
@@ -150,5 +170,26 @@ adminSystemRouter.get(
     requirePlatformAdmin(req)
     const { q } = parseQuery(z.object({ q: z.string().trim().max(100).default('') }), req)
     res.json(await db.selectFrom('clubs').select(['id', 'slug', 'name', 'status']).$if(q !== '', (b) => b.where('name', 'ilike', `%${q}%`)).orderBy('name').limit(100).execute())
+  }),
+)
+
+// --- Rating rules transition (spec 7) and replay state (А-4, А-5) --------------------------------
+
+adminSystemRouter.get(
+  '/rating/transition',
+  handler(async (req, res) => {
+    requirePlatformAdmin(req)
+    res.json({ ...(await transitionSummary()), recalc: await recalcStatus() })
+  }),
+)
+
+adminSystemRouter.post(
+  '/rating/transition',
+  handler(async (req, res) => {
+    const admin = requirePlatformAdmin(req)
+    if ((await recalcStatus()).running) throw conflict('rating.recalc_running')
+    const summary = await enableNewRules(admin.id)
+    await requestRecalc({ reason: 'new rating rules enabled', actorUserId: admin.id })
+    res.json(summary)
   }),
 )

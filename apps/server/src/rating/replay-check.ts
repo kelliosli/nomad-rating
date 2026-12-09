@@ -1,29 +1,25 @@
 // Manual checks (not unit tests), everything inside a rolled-back transaction:
-//   npx tsx --env-file=.env apps/server/src/rating/replay-check.ts          replay from the first tournament == incremental ratings
+//   npx tsx --env-file=.env apps/server/src/rating/replay-check.ts          a second full replay gives the same ratings
 //   npx tsx --env-file=.env apps/server/src/rating/replay-check.ts --perf   generate 100 000 rated matches and time the replay
 
-import { sql } from 'kysely'
 import { db, json } from '../db/index.ts'
 import type { Transaction } from '../db/index.ts'
 import type { Database } from '../db/types.ts'
-import { applyTournamentRatings, recalculateFrom } from './service.ts'
+import { applyTournamentRatings, recalculateAll } from './service.ts'
 
 class Rollback extends Error {}
 
 const snapshot = async (trx: Transaction<Database>) =>
   new Map(
-    (await trx.selectFrom('player_ratings').select(['player_id', 'rating', 'rated_matches', 'tournaments', 'matches', 'wins', 'max_rating', 'calibration']).where('kind', '=', 'singles').execute()).map((r) => [
-      r.player_id,
-      JSON.stringify({ ...r, calibration: { tournaments: r.calibration.tournaments ?? 0, bestWin: r.calibration.bestWin ?? null, worstLoss: r.calibration.worstLoss ?? null } }),
-    ]),
+    (await trx.selectFrom('player_ratings').select(['player_id', 'rating', 'rated_matches', 'return_left', 'tournaments', 'matches', 'wins', 'max_rating', 'calibration', 'last_rated_at']).where('kind', '=', 'singles').execute()).map((r) => [r.player_id, JSON.stringify(r)]),
   )
 
 async function verify(trx: Transaction<Database>) {
-  const first = await trx.selectFrom('tournaments').select('id').where('status', 'in', ['finished', 'finished_early']).orderBy(sql`coalesce(finished_at, starts_at)`).orderBy('id').executeTakeFirstOrThrow()
+  await recalculateAll(trx)
   const before = await snapshot(trx)
   const events = await trx.selectFrom('rating_events').select((eb) => eb.fn.sum<number>('delta').as('s')).executeTakeFirstOrThrow()
   const started = Date.now()
-  const result = await recalculateFrom(trx, first.id)
+  const result = await recalculateAll(trx)
   const after = await snapshot(trx)
   const events2 = await trx.selectFrom('rating_events').select((eb) => eb.fn.sum<number>('delta').as('s')).executeTakeFirstOrThrow()
   const diff = [...before].filter(([id, v]) => after.get(id) !== v)
@@ -76,7 +72,7 @@ async function perf(trx: Transaction<Database>) {
   const before = await snapshot(trx)
   console.log(`generated ${total} matches; replaying…`)
   const started = Date.now()
-  const result = await recalculateFrom(trx, firstId)
+  const result = await recalculateAll(trx)
   const ms = Date.now() - started
   const after = await snapshot(trx)
   const diff = [...before].filter(([id, v]) => after.get(id) !== v).length

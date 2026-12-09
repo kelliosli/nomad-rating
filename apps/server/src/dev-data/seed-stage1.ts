@@ -3,6 +3,7 @@
 
 import { seededRandom } from '@nomad/engine'
 import { RIGHT_TEMPLATES, START_LEVELS, normalizeText, searchName } from '@nomad/shared'
+import { syncStartRating } from '../rating/service.ts'
 import { db, json } from '../db/index.ts'
 import { hashPassword } from '../auth/password.ts'
 import { DEV_PASSWORD } from './accounts.ts'
@@ -64,7 +65,8 @@ export async function seedStage1(): Promise<void> {
       .values({ first_name: first, last_name: last, gender, birth_year: year, city_id: almaty, added_by_club_id: smash.id, claim_code: DEV_CLAIM_CODES[i]!, search_name: searchName({ lastName: last, firstName: first }), start_level: START_LEVELS.amateur })
       .returning('id')
       .executeTakeFirstOrThrow()
-    await db.insertInto('player_ratings').values({ player_id: p.id, kind: 'singles', rating: null, calibration: json({ tournaments: 0 }) }).execute()
+    await db.updateTable('players').set({ level_by_club: true }).where('id', '=', p.id).execute()
+    await syncStartRating(db, p.id)
   }
 
   // A player account without matches whose RTTF profile exists: «Это я» flow.
@@ -74,7 +76,7 @@ export async function seedStage1(): Promise<void> {
     .values({ user_id: rttfUser, first_name: 'Тимур', last_name: 'Галиев', gender: 'm', birth_year: 1990, city_id: almaty, search_name: searchName({ lastName: 'Галиев', firstName: 'Тимур' }) })
     .returning('id')
     .executeTakeFirstOrThrow()
-  await db.insertInto('player_ratings').values({ player_id: rttfPlayer.id, kind: 'singles', rating: null, calibration: json({ tournaments: 0 }) }).execute()
+  await syncStartRating(db, rttfPlayer.id)
 
   // RTTF base: 6 profiles for real seeded players + random fictional ones.
   const seeded = await db.selectFrom('players').select(['id', 'first_name', 'last_name', 'birth_year']).where('user_id', 'is not', null).where('id', '<>', rttfPlayer.id).orderBy('id').limit(5).execute()

@@ -15,15 +15,24 @@ export type TournamentType = (typeof TOURNAMENT_TYPES)[number]
 export const RATING_KINDS = ['singles', 'doubles'] as const
 export type RatingKind = (typeof RATING_KINDS)[number]
 
-/** Start levels (spec 5). Used for seeding and eligibility while a player is calibrating. */
+/**
+ * Start levels (rating spec 5.1). The number is the level id stored in `players.start_level`; the starting rating
+ * of each level comes from the «levels» platform setting. Levels above 1600 are assigned by a club only.
+ */
 export const START_LEVELS = {
   novice: 800,
   amateur: 1000,
   experienced: 1200,
   advanced: 1400,
-  ranked: 1600, // «разрядник», confirmed by an organiser
+  ranked: 1600,
+  strong1800: 1800,
+  strong2000: 2000,
+  strong2200: 2200,
 } as const
 export type StartLevel = keyof typeof START_LEVELS
+export const SELF_LEVELS = ['novice', 'amateur', 'experienced', 'advanced', 'ranked'] as const satisfies readonly StartLevel[]
+export type SelfLevel = (typeof SELF_LEVELS)[number]
+export const levelKey = (id: number): StartLevel => (Object.entries(START_LEVELS).find(([, n]) => n === id)?.[0] as StartLevel | undefined) ?? 'amateur'
 
 /** Sports rank (разряд) a player may state in the profile; shown on the public profile only. */
 export const SPORT_RANKS = ['msmk', 'ms', 'kms', 'r1', 'r2', 'r3', 'y1', 'y2', 'y3'] as const
