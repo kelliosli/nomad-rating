@@ -2,7 +2,8 @@ import '@fontsource/unbounded/400.css'
 import '@fontsource/unbounded/700.css'
 import '@fontsource/unbounded/900.css'
 import '@fontsource-variable/inter'
-import '@fontsource-variable/manrope'
+import '@fontsource/oswald/500.css'
+import '@fontsource/oswald/600.css'
 import '@fontsource/jetbrains-mono/400.css'
 import '@fontsource/jetbrains-mono/500.css'
 import './styles/global.css'
@@ -19,6 +20,7 @@ import { BookingIndex } from './features/booking/BookingIndex.tsx'
 import { ClubPage } from './features/clubs/ClubPage.tsx'
 import { Clubs } from './features/clubs/Clubs.tsx'
 import { Home } from './features/home/Home.tsx'
+import { MyBookingsPage } from './features/booking/MyBookings.tsx'
 import { BookingDesk } from './features/manage/BookingDesk.tsx'
 import { HallSettings } from './features/manage/HallSettings.tsx'
 import { Guard, ManageIndex, ManageLayout } from './features/manage/ManageLayout.tsx'
@@ -66,7 +68,7 @@ const MyTournamentRedirect = () => <Navigate to={`/t/${useParams().slug}`} repla
 
 const router = createBrowserRouter([
   {
-    path: '/',
+    path: '/intro',
     element: (
       <Suspense fallback={null}>
         <Landing />
@@ -74,9 +76,11 @@ const router = createBrowserRouter([
     ),
   },
   {
+    path: '/',
     element: <AppShell />,
     children: [
-      { path: 'home', element: <Home /> },
+      { index: true, element: <Home /> },
+      { path: 'home', element: <Navigate to="/" replace /> },
       { path: 'tournaments', element: <Calendar /> },
       { path: 't/:slug', element: <TournamentPage /> },
       { path: 't/:slug/live', element: <LivePage /> },
@@ -96,6 +100,7 @@ const router = createBrowserRouter([
       { path: 'me/t/:slug', element: <MyTournamentRedirect /> },
       { path: 'notifications', element: <Notifications /> },
       { path: 'me/profile', element: <ProfileEdit /> },
+      { path: 'me/bookings', element: <MyBookingsPage /> },
       { path: 'me/security', element: <Security /> },
       { path: 'me/rttf', element: <RttfClaim /> },
       { path: 'confirm-email', element: <ConfirmEmail /> },

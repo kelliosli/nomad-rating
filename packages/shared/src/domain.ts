@@ -25,6 +25,10 @@ export const START_LEVELS = {
 } as const
 export type StartLevel = keyof typeof START_LEVELS
 
+/** Sports rank (разряд) a player may state in the profile; shown on the public profile only. */
+export const SPORT_RANKS = ['msmk', 'ms', 'kms', 'r1', 'r2', 'r3', 'y1', 'y2', 'y3'] as const
+export type SportRank = (typeof SPORT_RANKS)[number]
+
 /** Club rights (spec 2). The organiser has all of them; a helper only the ticked ones. */
 export const CLUB_RIGHTS = [
   'club', // Клуб и залы

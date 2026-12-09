@@ -666,10 +666,10 @@ async function uniqueSlug(trx: Trx, title: string, startsAt: Date): Promise<stri
   return slug
 }
 
-/** Creates a draft tournament; address, tables and defaults come from the club (C-3). Used by the API and the dev seed. */
 /** Local calendar day of a moment in the hall time zone. */
 export const hallDay = (d: Date, timezone: string) => new Intl.DateTimeFormat('en-CA', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d)
 
+/** Inserts a tournament (status «draft» until publishTournament); address, tables and defaults come from the club (C-3). */
 export async function createTournament(trx: Trx, clubId: number, userId: number | null, input: Omit<z.infer<typeof createSchema>, 'type'> & { type?: Tournament['type'] }): Promise<Tournament> {
   let parent: Tournament | undefined
   if (input.parentId) {
@@ -728,7 +728,7 @@ export async function createTournament(trx: Trx, clubId: number, userId: number 
       estimated_end_at: new Date(startsAt.getTime() + estimate.minutes * 60000),
       registration_closes_at: input.registrationClosesAt ? new Date(input.registrationClosesAt) : startsAt,
       max_participants: input.maxParticipants,
-      min_participants: input.minParticipants ?? 4,
+      min_participants: input.minParticipants ?? 2,
       fee: input.fee ?? defaults.fee ?? 0,
       restrictions: json(input.restrictions),
       prizes: input.prizes,
@@ -774,9 +774,10 @@ clubTournamentsRouter.post(
     const t = await db.transaction().execute(async (trx) => {
       const created = await createTournament(trx, clubId, user.id, body)
       await audit({ actorUserId: user.id, clubId, entity: 'tournament', entityId: created.id, action: 'create', after: body }, trx)
-      return created
+      const { conflicts } = await publishTournament(trx, created.id, user.id)
+      return { ...created, conflicts }
     })
-    res.status(201).json({ id: t.id, slug: t.slug, status: t.status })
+    res.status(201).json({ id: t.id, slug: t.slug, status: 'published', conflicts: t.conflicts })
   }),
 )
 

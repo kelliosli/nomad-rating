@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { searchWords } from '@nomad/shared'
 import { db, json } from '../db/index.ts'
 import { audit } from '../audit.ts'
-import { requireClubRight, requirePlatformAdmin, requireUser } from '../auth/access.ts'
+import { requirePlatformAdmin, requireUser } from '../auth/access.ts'
 import { badRequest, conflict, forbidden, handler, notFound } from '../http/errors.ts'
 import { intParam, parseBody, parseQuery } from '../http/validate.ts'
 import { IMAGE_MAX_BYTES, IMAGE_TYPES, UPLOADS_URL, removeFile, saveFile } from '../storage/index.ts'
@@ -14,7 +14,6 @@ import { mergePlayers } from './club-players.ts'
 import { playerName } from './players.ts'
 
 export const myCardsRouter = Router()
-export const clubPhotoRouter = Router()
 export const adminDisputesRouter = Router()
 
 const imageBody = express.raw({ type: Object.keys(IMAGE_TYPES), limit: IMAGE_MAX_BYTES })
@@ -27,13 +26,13 @@ function uploadedImage(req: Request) {
 }
 
 /** Replaces (or with `null` removes) a player's photo and drops the old file. */
-export async function setPlayerPhoto(playerId: number, image: { data: Buffer; ext: string } | null, actorUserId: number, clubId: number | null = null) {
+export async function setPlayerPhoto(playerId: number, image: { data: Buffer; ext: string } | null, actorUserId: number) {
   const before = await db.selectFrom('players').select('photo_url').where('id', '=', playerId).executeTakeFirst()
   if (!before) throw notFound('player.not_found')
   const url = image ? await saveFile('photos', image.data, image.ext) : null
   await db.updateTable('players').set({ photo_url: url, updated_at: new Date() }).where('id', '=', playerId).execute()
   if (before.photo_url) await removeFile(before.photo_url)
-  await audit({ actorUserId, clubId, entity: 'player', entityId: playerId, action: url ? 'photo' : 'photo_removed', after: { url } })
+  await audit({ actorUserId, entity: 'player', entityId: playerId, action: url ? 'photo' : 'photo_removed', after: { url } })
   return url
 }
 
@@ -53,34 +52,6 @@ myCardsRouter.delete(
     const user = requireUser(req)
     if (!user.playerId) throw forbidden('player.profile_required')
     res.json({ photoUrl: await setPlayerPhoto(user.playerId, null, user.id) })
-  }),
-)
-
-/** The club sets a photo only for its own cards without an account. */
-async function clubCard(req: Request) {
-  const clubId = intParam(req, 'id')
-  const user = await requireClubRight(req, clubId, 'players')
-  const playerId = intParam(req, 'playerId')
-  const p = await db.selectFrom('players').select(['added_by_club_id', 'user_id']).where('id', '=', playerId).executeTakeFirst()
-  if (!p) throw notFound('player.not_found')
-  if (p.added_by_club_id !== clubId || p.user_id != null) throw forbidden('player.photo_not_club_card')
-  return { clubId, user, playerId }
-}
-
-clubPhotoRouter.post(
-  '/:id/players/:playerId/photo',
-  imageBody,
-  handler(async (req, res) => {
-    const { clubId, user, playerId } = await clubCard(req)
-    res.json({ photoUrl: await setPlayerPhoto(playerId, uploadedImage(req), user.id, clubId) })
-  }),
-)
-
-clubPhotoRouter.delete(
-  '/:id/players/:playerId/photo',
-  handler(async (req, res) => {
-    const { clubId, user, playerId } = await clubCard(req)
-    res.json({ photoUrl: await setPlayerPhoto(playerId, null, user.id, clubId) })
   }),
 )
 

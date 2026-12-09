@@ -115,7 +115,7 @@ playersRouter.get(
     const p = await db
       .selectFrom('players as p')
       .leftJoin('cities as c', 'c.id', 'p.city_id')
-      .select(['p.id', 'p.first_name', 'p.last_name', 'p.gender', 'p.birth_year', 'p.hand', 'p.photo_url', 'p.start_level', 'p.added_by_club_id', 'p.user_id', 'c.name_ru as city', 'c.slug as city_slug', 'p.city_id'])
+      .select(['p.id', 'p.first_name', 'p.last_name', 'p.gender', 'p.birth_year', 'p.hand', 'p.photo_url', 'p.sport_rank', 'p.start_level', 'p.added_by_club_id', 'p.user_id', 'c.name_ru as city', 'c.slug as city_slug', 'p.city_id'])
       .where('p.id', '=', id)
       .executeTakeFirst()
     if (!p) throw notFound('player.not_found')
@@ -166,6 +166,7 @@ playersRouter.get(
       birthYear: p.birth_year,
       hand: p.hand,
       photoUrl: p.photo_url,
+      sportRank: p.sport_rank,
       city: p.city,
       citySlug: p.city_slug,
       addedByClub: p.added_by_club_id != null && p.user_id == null,

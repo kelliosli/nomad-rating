@@ -1,8 +1,73 @@
-/* Design tokens. The product ships two themes: the light palette of the manager-console
-   design (default) and the dark «hologram court» one the product started from. The theme
-   is picked with `data-theme` on <html>; the scroll landing is always dark, so `.landing`
-   carries the dark values whatever the chosen theme is. */
-:root {
+/* Design tokens. The product look is the Nomad navy + orange of the UI prototypes
+   (github.com/kelliosli/nomad-ui-prototypes), shipped as the default dark theme; the light
+   theme keeps the manager-console palette with the orange accent. The theme is picked with
+   `data-theme` on <html>; the scroll landing keeps its «hologram court» palette. */
+:root,
+:root[data-theme='dark'] {
+  --bg: #071427;
+  --bg-2: #0a1b33;
+  --surface: rgba(14, 28, 52, 0.86);
+  --surface-strong: #0e1c34;
+  --surface-sunk: rgba(8, 18, 36, 0.72);
+  --surface-hover: rgba(255, 255, 255, 0.07);
+  --line: rgba(255, 255, 255, 0.14);
+  --line-strong: rgba(255, 255, 255, 0.28);
+  --card: linear-gradient(180deg, rgba(255, 255, 255, 0.075), rgba(255, 255, 255, 0.03)), rgba(14, 28, 52, 0.9);
+
+  --accent: #ff6b1a;
+  --accent-ink: #ffffff;
+  --accent-hover: #ff8236;
+  --accent-soft: rgba(255, 107, 26, 0.14);
+  --accent-on-soft: #ff9a5c;
+  --accent-line: rgba(255, 107, 26, 0.5);
+
+  /* Legacy aliases used by older product CSS. */
+  --holo: #ff8a3d;
+  --holo-2: #9aa6b8;
+  --rubber: #ff5c7a;
+  --ball: #ff6b1a;
+  --ok: #4ade80;
+
+  --ok-soft: rgba(74, 222, 128, 0.12);
+  --ok-line: rgba(74, 222, 128, 0.42);
+  --warn: #ffc78a;
+  --warn-strong: #ffb26b;
+  --warn-soft: rgba(255, 178, 107, 0.12);
+  --warn-line: rgba(255, 178, 107, 0.45);
+  --bad: #ff8fa5;
+  --bad-soft: rgba(255, 92, 122, 0.13);
+  --bad-line: rgba(255, 92, 122, 0.45);
+
+  --text: #ffffff;
+  --text-2: #b9c3d2;
+  --text-3: #8592a6;
+
+  --bar-bg: rgba(7, 20, 39, 0.9);
+  --scrim: rgba(2, 8, 18, 0.72);
+  --logo-filter: none;
+
+  --font-display: 'Oswald', 'Inter Variable', system-ui, sans-serif;
+  --font-body: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'Cascadia Mono', monospace;
+
+  --radius: 20px;
+  --radius-lg: 28px;
+  --radius-sm: 10px;
+  --radius-xs: 8px;
+  --row-radius: 14px;
+  --gutter: clamp(16px, 4vw, 48px);
+  --max: 1160px;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-2: 0 8px 24px rgba(0, 0, 0, 0.28);
+  --shadow-3: 0 18px 40px rgba(0, 0, 0, 0.4);
+  --ring: 0 0 0 3px rgba(255, 107, 26, 0.28);
+
+  color-scheme: dark;
+}
+
+:root[data-theme='light'] {
   --bg: #f4f5f7;
   --bg-2: #ffffff;
   --surface: #ffffff;
@@ -11,19 +76,19 @@
   --surface-hover: #f0f2f5;
   --line: #e2e5ea;
   --line-strong: #d5d9e0;
+  --card: #ffffff;
 
-  --accent: #2448c9;
+  --accent: #e85d10;
   --accent-ink: #ffffff;
-  --accent-hover: #1d3bab;
-  --accent-soft: #e4ecff;
-  --accent-on-soft: #1d47c2;
-  --accent-line: #c3cff2;
+  --accent-hover: #cf4f08;
+  --accent-soft: #fff0e6;
+  --accent-on-soft: #b5440a;
+  --accent-line: #ffc9a6;
 
-  /* Legacy aliases: product CSS written against the holo palette keeps working. */
-  --holo: #2448c9;
-  --holo-2: #5f73d8;
+  --holo: #e85d10;
+  --holo-2: #5d6676;
   --rubber: #a12a2a;
-  --ball: #e08a1e;
+  --ball: #ff6b1a;
   --ok: #1d6b3a;
 
   --ok-soft: #e7f5ec;
@@ -40,30 +105,19 @@
   --text-2: #586070;
   --text-3: #8a919d;
 
-  --bar-bg: rgba(255, 255, 255, 0.88);
+  --bar-bg: rgba(255, 255, 255, 0.9);
   --scrim: rgba(22, 26, 34, 0.42);
-
-  --font-display: 'Manrope Variable', 'Inter Variable', system-ui, sans-serif;
-  --font-body: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, 'Cascadia Mono', monospace;
-
-  --radius: 12px;
-  --radius-lg: 14px;
-  --radius-sm: 8px;
-  --radius-xs: 6px;
-  --row-radius: 10px;
-  --gutter: clamp(16px, 4vw, 48px);
-  --max: 1280px;
-  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --logo-filter: brightness(0) saturate(100%);
 
   --shadow-1: 0 1px 2px rgba(22, 26, 34, 0.06);
   --shadow-2: 0 2px 10px rgba(22, 26, 34, 0.07);
   --shadow-3: 0 14px 38px rgba(22, 26, 34, 0.14);
-  --ring: 0 0 0 3px rgba(36, 72, 201, 0.18);
+  --ring: 0 0 0 3px rgba(232, 93, 16, 0.2);
+
+  color-scheme: light;
 }
 
-/* Dark theme — the original «hologram court» palette. Also the landing, always. */
-:root[data-theme='dark'],
+/* The scroll landing: the original «hologram court» palette, whatever the theme. */
 .landing {
   --bg: #03050b;
   --bg-2: #070b16;
@@ -108,11 +162,8 @@
   --shadow-2: 0 2px 12px rgba(0, 0, 0, 0.45);
   --shadow-3: 0 20px 60px rgba(0, 0, 0, 0.55);
   --ring: 0 0 0 3px rgba(94, 242, 255, 0.25);
-}
 
-/* The landing keeps the display face and the rounder corners it was drawn with. */
-.landing {
-  --font-display: 'Unbounded', 'Manrope Variable', system-ui, sans-serif;
+  --font-display: 'Unbounded', system-ui, sans-serif;
   --radius: 18px;
   --radius-sm: 10px;
 

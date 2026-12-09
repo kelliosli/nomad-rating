@@ -44,7 +44,7 @@ function Seeding({ d, run }: { d: ConductState; run: (path: string, json?: unkno
         <h2>{t.conduct.seeding}</h2>
         <button
           className="button button--primary"
-          disabled={order.length < Math.max(2, d.tournament.minParticipants)}
+          disabled={order.length < 2}
           onClick={async () =>
             (await dialog.confirm(`${shape}\n${t.conduct.startConfirm}`)) &&
             void run(`/tournaments/${d.tournament.id}/start`, { order: order.map((e) => e.entryId) })

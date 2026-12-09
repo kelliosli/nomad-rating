@@ -44,7 +44,7 @@ export async function currentUserView(userId: number, session?: { activeClubId: 
     .selectFrom('players as p')
     .leftJoin('cities as c', 'c.id', 'p.city_id')
     .leftJoin('player_ratings as r', (j) => j.onRef('r.player_id', '=', 'p.id').on('r.kind', '=', 'singles'))
-    .select(['p.id', 'p.first_name', 'p.last_name', 'p.gender', 'p.birth_year', 'p.photo_url', 'p.start_level', 'p.level_status', 'c.name_ru as city', 'r.rating'])
+    .select(['p.id', 'p.first_name', 'p.last_name', 'p.gender', 'p.birth_year', 'p.middle_name', 'p.hand', 'p.sport_rank', 'p.photo_url', 'p.start_level', 'p.level_status', 'c.name_ru as city', 'r.rating'])
     .where('p.user_id', '=', userId)
     .executeTakeFirst()
   const clubs = await db

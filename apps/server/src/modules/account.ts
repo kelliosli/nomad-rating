@@ -6,7 +6,7 @@ import express from 'express'
 import { Google, decodeIdToken, generateCodeVerifier, generateState } from 'arctic'
 import { generateSecret, generateURI, verify } from 'otplib'
 import { z } from 'zod'
-import { START_LEVELS, searchName } from '@nomad/shared'
+import { SPORT_RANKS, START_LEVELS, searchName } from '@nomad/shared'
 import { config } from '../config.ts'
 import { db, json } from '../db/index.ts'
 import type { Transaction } from '../db/index.ts'
@@ -373,6 +373,7 @@ const profileUpdate = z.object({
   cityId: z.number().int().positive().optional(),
   hand: z.enum(['right', 'left']).nullable().optional(),
   startLevel: z.enum(Object.keys(START_LEVELS) as [keyof typeof START_LEVELS]).optional(),
+  sportRank: z.enum(SPORT_RANKS).nullable().optional(),
 })
 
 myAccountRouter.patch(
@@ -403,6 +404,7 @@ myAccountRouter.patch(
         ...(body.birthYear && { birth_year: body.birthYear }),
         ...(body.cityId && { city_id: body.cityId }),
         ...(body.hand !== undefined && { hand: body.hand }),
+        ...(body.sportRank !== undefined && { sport_rank: body.sportRank }),
         ...(body.startLevel && selfLevel(body.startLevel)),
         updated_at: new Date(),
       })

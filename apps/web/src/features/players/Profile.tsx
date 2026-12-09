@@ -85,7 +85,7 @@ export function Profile() {
                       {p.name} {r && r.rating == null && <CalibratingMark />}
                     </h1>
                     <p>
-                      {[p.city, `${p.birthYear} ${t.p.born}`, p.hand && t.p.hand[p.hand]].filter(Boolean).join(' · ')}
+                      {[p.city, `${p.birthYear} ${t.p.born}`, p.hand && t.p.hand[p.hand], p.sportRank && t.acc.sportRanks[p.sportRank]].filter(Boolean).join(' · ')}
                     </p>
                     <div className="row">
                       {r?.provisional && r.rating != null && <span className="chip chip--warn">{t.t.calibrating} · {t.misc.ratingRefining}</span>}

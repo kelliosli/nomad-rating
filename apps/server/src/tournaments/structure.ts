@@ -81,7 +81,7 @@ export async function startTournament(
     .execute()
   // Pairs and teams are seeded by the pair sum / top-3 sum (D-10).
   if (t.type !== 'singles') for (const e of entries) e.rating = await teamSeedRating(trx, t.type === 'doubles' ? 'pair' : 'team', e.roster ?? [])
-  if (entries.length < Math.max(2, t.min_participants)) throw unprocessable('tournament.too_few_players', { present: entries.length, min: t.min_participants })
+  if (entries.length < 2) throw unprocessable('tournament.too_few_players', { present: entries.length, min: 2 })
   const seeded = entries
     .map((e) => ({ id: e.id, rating: e.rating ?? e.start_level, clubId: e.added_by_club_id }))
     .sort((a, b) => b.rating - a.rating || a.id - b.id)

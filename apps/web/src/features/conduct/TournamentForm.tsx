@@ -76,7 +76,6 @@ export type TournamentInput = {
   startsAt?: string
   registrationClosesAt?: string | null
   maxParticipants?: number
-  minParticipants?: number
   fee?: number
   description?: string
   restrictions?: {
@@ -92,7 +91,6 @@ export type TournamentInput = {
   tableIds?: number[]
   seriesId?: number | null
   format?: Format
-  ratingCoefficient?: number
 }
 type ClubTemplate = { id: number; name: string; format: Format }
 type StepId = 'basics' | 'format' | 'meeting' | 'payment'
@@ -999,11 +997,9 @@ export function SavedCategories(p: {
             title: c.name,
             type: c.type,
             fee: p.main.fee,
-            minParticipants: p.main.minParticipants,
             refundRules: p.main.refundRules,
             tableIds: p.main.tableIds,
             description: p.main.description,
-            ratingCoefficient: p.main.ratingCoefficient,
             seriesId: p.main.seriesId,
             settings: p.main.settings,
           },
@@ -1267,10 +1263,8 @@ export function TournamentForm({
         ...(effective
           ? { format: effective }
           : { template, templateParams: { match: matchParams, ...paramsBody(template, params) } }),
-        ratingCoefficient: Number(f.get('ratingCoefficient') || 1),
         maxParticipants: max,
-        minParticipants: num('minParticipants') ?? 4,
-        ...(!editing || initial?.status === 'draft' ? { fee: Math.round(Number(f.get('fee') || 0) * 100) } : {}),
+        fee: Math.round(Number(f.get('fee') || 0) * 100),
         restrictions: {
           ratingMin: ratingLimit ? num('ratingMin') : null,
           ratingMax: ratingLimit ? num('ratingMax') : null,
@@ -1473,15 +1467,6 @@ export function TournamentForm({
                 </Field>
               </>
             )}
-            <Field label={t.ctor.minParticipants}>
-              <input
-                name="minParticipants"
-                type="number"
-                min={2}
-                max={256}
-                defaultValue={initial?.minParticipants ?? 4}
-              />
-            </Field>
             {!multi && (
               <>
                 <Field label={t.ctor.gender}>
@@ -1645,16 +1630,6 @@ export function TournamentForm({
                 onChange={(e) => setPointsToWin(Number(e.target.value))}
               />
             </Field>
-            <Field label={t.ctor.ratingCoefficient}>
-              <input
-                name="ratingCoefficient"
-                type="number"
-                min={0.5}
-                max={2}
-                step={0.05}
-                defaultValue={initial?.ratingCoefficient ?? 1}
-              />
-            </Field>
             <fieldset className="field--wide">
               <legend>{t.wiz.tablesHint}</legend>
               <div className="row">
@@ -1725,7 +1700,6 @@ export function TournamentForm({
                 min={0}
                 step={100}
                 defaultValue={initial?.fee != null ? initial.fee / 100 : 3000}
-                disabled={editing && initial?.status !== 'draft'}
               />
             </Field>
             <Field label={t.wiz.regCloses}>

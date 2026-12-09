@@ -107,10 +107,18 @@ export function ScoreEntry(p: {
   }
 
   const name = (s: 'home' | 'away') => match[s]?.name ?? '—'
-  const scores: [number, number][] = [
-    ...Array.from({ length: w }, (_, l): [number, number] => [w, l]),
-    ...Array.from({ length: w }, (_, l): [number, number] => [w - 1 - l, w]),
-  ]
+  const homeWins = Array.from({ length: w }, (_, l): [number, number] => [w, l])
+  const awayWins = Array.from({ length: w }, (_, l): [number, number] => [w - 1 - l, w])
+  const scoreButton = ([x, y]: [number, number]) => (
+    <button
+      key={`${x}-${y}`}
+      type="button"
+      className={`button${sets && sets[0] === x && sets[1] === y ? ' button--primary' : ''}`}
+      onClick={() => pickScore(x, y)}
+    >
+      {x}:{y}
+    </button>
+  )
 
   return (
     <Modal title={`${t.conduct.score} · № ${match.number}`} onClose={p.onClose}>
@@ -133,17 +141,9 @@ export function ScoreEntry(p: {
             <i>1</i>
             {t.conduct.stepSets}
           </h3>
-          <div className="score__points">
-            {scores.map(([x, y]) => (
-              <button
-                key={`${x}-${y}`}
-                type="button"
-                className={`button${sets && sets[0] === x && sets[1] === y ? ' button--primary' : ''}`}
-                onClick={() => pickScore(x, y)}
-              >
-                {x}:{y}
-              </button>
-            ))}
+          <div className="score__sides">
+            <div className="score__points">{homeWins.map(scoreButton)}</div>
+            <div className="score__points">{awayWins.map(scoreButton)}</div>
           </div>
         </div>
 

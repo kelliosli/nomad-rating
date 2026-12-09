@@ -89,3 +89,21 @@ export function MyBookings({ title, footer }: { title?: string; footer?: ReactNo
     </section>
   )
 }
+
+/** /me/bookings — the header menu's «Брони». */
+export function MyBookingsPage() {
+  return (
+    <main className="page">
+      <header className="pagehead">
+        <h1>{t.me.bookings}</h1>
+      </header>
+      <MyBookings
+        footer={
+          <Link className="crumb" to="/booking">
+            {t.c.book} →
+          </Link>
+        }
+      />
+    </main>
+  )
+}

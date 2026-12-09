@@ -66,6 +66,7 @@ export interface PlayersTable {
   city_id: number | null
   hand: 'right' | 'left' | null
   photo_url: string | null
+  sport_rank: string | null
   start_level: Generated<number>
   added_by_club_id: number | null
   claim_code: string | null

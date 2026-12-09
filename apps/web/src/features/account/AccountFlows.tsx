@@ -8,8 +8,9 @@ import { useSession } from '../../app/auth.tsx'
 import { useApi } from '../../app/hooks.ts'
 import { errorText, t } from '../../i18n/index.ts'
 import { ask } from '../../ui/dialogs.tsx'
+import { SPORT_RANKS } from '@nomad/shared'
 import { Async, Field } from '../../ui/kit.tsx'
-import { Avatar, PhotoEditor } from '../../ui/Avatar.tsx'
+import { PhotoEditor } from '../../ui/Avatar.tsx'
 import { afterLogin, homeOf, returnTarget, safePath } from './Auth.tsx'
 
 /** busy / error / ok state around one async action. */
@@ -453,6 +454,7 @@ export function ProfileEdit() {
                   birthYear: Number(f.get('birthYear')),
                   cityId: Number(f.get('cityId')),
                   hand: f.get('hand') || null,
+                  sportRank: f.get('sportRank') || null,
                   ...(p.rating == null && { startLevel: f.get('startLevel') }),
                 },
               }),
@@ -468,7 +470,7 @@ export function ProfileEdit() {
           <input name="firstName" defaultValue={p.first_name} required />
         </Field>
         <Field label={t.acc.middleName}>
-          <input name="middleName" />
+          <input name="middleName" defaultValue={p.middle_name ?? ''} />
         </Field>
         <Field label={t.a.gender}>
           <select name="gender" defaultValue={p.gender}>
@@ -489,11 +491,21 @@ export function ProfileEdit() {
           </select>
         </Field>
         <Field label={t.acc.hand}>
-          <select name="hand" defaultValue="">
+          <select name="hand" defaultValue={p.hand ?? ''}>
             <option value="">—</option>
             {Object.entries(t.acc.hands).map(([k, v]) => (
               <option key={k} value={k}>
                 {v}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label={t.acc.sportRank}>
+          <select name="sportRank" defaultValue={p.sport_rank ?? ''}>
+            <option value="">—</option>
+            {SPORT_RANKS.map((k) => (
+              <option key={k} value={k}>
+                {t.acc.sportRanks[k]}
               </option>
             ))}
           </select>
@@ -582,7 +594,6 @@ export function ClaimFromList() {
             {list.data.map((c) => (
               <div key={c.id} className="row row--between">
                 <span className="withava">
-                  <Avatar name={c.name} photoUrl={c.photoUrl} />
                   <span>
                     <b>{c.name}</b>
                     <span className="small muted">

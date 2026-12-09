@@ -127,7 +127,7 @@ export function formatTemplate(id: FormatTemplateId, players: number, params: Te
   const placesStage = (id: string, kind: 'all_places' | 'minus2' | 'single_elim', name?: string): StageSpec =>
     kind === 'single_elim'
       ? { id, kind, name: name ?? 'Олимпийская сетка', thirdPlace: id === 'consolation' ? 'shared' : 'match' }
-      : { id, kind, name: name ?? (kind === 'minus2' ? 'Сетка −2' : 'Сетка на все места') }
+      : { id, kind, name: name ?? (kind === 'minus2' ? 'Сетка −2' : 'Сетка −1 (на все места)') }
   switch (id) {
     case 'round_robin':
       return {
