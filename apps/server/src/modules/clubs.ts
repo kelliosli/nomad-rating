@@ -445,11 +445,12 @@ clubsRouter.get(
         'p.user_id',
         'p.added_by_club_id',
         'p.start_level',
-        'p.requested_level',
-        'p.level_status',
+        'p.level_by_club',
         'p.photo_url',
         'c.name_ru as city',
         'r.rating',
+        'r.rated_matches',
+        'r.source',
         (eb) =>
           eb
             .selectFrom('entries as e')
@@ -470,7 +471,6 @@ clubsRouter.get(
       .where((eb) =>
         eb.or([
           eb('p.added_by_club_id', '=', clubId),
-          eb.and([eb('p.level_status', '=', 'pending'), eb('p.city_id', '=', eb.selectFrom('clubs').select('city_id').where('id', '=', clubId))]),
           eb.exists(eb.selectFrom('entries as e').innerJoin('tournaments as t', 't.id', 'e.tournament_id').whereRef('e.player_id', '=', 'p.id').where('t.club_id', '=', clubId).select('e.id')),
           eb.exists(eb.selectFrom('bookings as b').whereRef('b.player_id', '=', 'p.id').where('b.club_id', '=', clubId).select('b.id')),
         ]),
@@ -486,8 +486,8 @@ clubsRouter.get(
         city: r.city,
         rating: r.rating,
         startLevel: r.start_level,
-        requestedLevel: r.requested_level,
-        levelStatus: r.level_status,
+        levelByClub: r.level_by_club,
+        levelOpen: (r.rated_matches ?? 0) === 0 && !['rttf', 'admin', 'calibration'].includes(r.source ?? ''),
         hasAccount: r.user_id != null,
         addedByClub: r.added_by_club_id === clubId,
         photoUrl: r.photo_url,

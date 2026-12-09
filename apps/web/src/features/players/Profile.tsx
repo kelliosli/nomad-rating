@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
-import type { H2H, PlayerMatch, PlayerProfile, PlayerTournament, RatingPoint } from '../../api/types.ts'
+import type { H2H, PlayerMatch, PlayerProfile, PlayerRating, PlayerTournament, RatingPoint } from '../../api/types.ts'
+import { levelKey } from '@nomad/shared'
 import { useSession } from '../../app/auth.tsx'
 import { useApi } from '../../app/hooks.ts'
 import { t } from '../../i18n/index.ts'
@@ -8,7 +9,7 @@ import { formatDateShort } from '../../i18n/format.ts'
 import { Async, Delta, Seg } from '../../ui/kit.tsx'
 import { RatingChart } from './RatingChart.tsx'
 import { PlayerSearch } from './PlayerSearch.tsx'
-import { CalibratingMark, DisputeButton, RecalcBanner } from '../rating/widgets.tsx'
+import { DisputeButton, RecalcBanner } from '../rating/widgets.tsx'
 import { PlayerLeagues } from '../leagues/Leagues.tsx'
 import { Avatar } from '../../ui/Avatar.tsx'
 import { ProfileDisputeButton } from './ProfileDispute.tsx'
@@ -51,6 +52,20 @@ function TournamentMatches({ playerId, tournamentId, mine }: { playerId: number;
   return <Async state={state}>{(rows) => <Matches rows={rows} mine={mine} />}</Async>
 }
 
+function MyK({ k }: { k: NonNullable<PlayerRating['myK']> }) {
+  const label = { base: t.rs.kPart.base, youth: t.rs.kPart.youth, junior: t.rs.kPart.junior, novice: t.rs.kPart.novice(k.noviceMatches), comeback: t.rs.kPart.comeback }
+  const parts = (Object.keys(label) as (keyof typeof label)[]).filter((x) => k.parts[x]).map((x) => `${k.parts[x]} ${label[x]}`)
+  return (
+    <div className="stack small">
+      <p>
+        <b>{t.rs.myK(k.k)}</b> {parts.length > 0 && <span className="muted">({parts.join(' + ')})</span>}
+      </p>
+      {k.officialMatches < k.noviceMatches && <p className="muted">{t.rs.official(k.officialMatches, k.noviceMatches, k.parts.novice)}</p>}
+      {k.returnLeft > 0 && <p className="muted">{t.rs.returnLeft(k.returnLeft)}</p>}
+    </div>
+  )
+}
+
 export function Profile() {
   const id = Number(useParams().id)
   const { me } = useSession()
@@ -82,13 +97,12 @@ export function Profile() {
                   <Avatar className="avatar" name={p.name} photoUrl={p.photoUrl} size={104} />
                   <div className="stack">
                     <h1>
-                      {p.name} {r && r.rating == null && <CalibratingMark />}
+                      {p.name}
                     </h1>
                     <p>
                       {[p.city, `${p.birthYear} ${t.p.born}`, p.hand && t.p.hand[p.hand], p.sportRank && t.acc.sportRanks[p.sportRank]].filter(Boolean).join(' · ')}
                     </p>
                     <div className="row">
-                      {r?.provisional && r.rating != null && <span className="chip chip--warn">{t.t.calibrating} · {t.misc.ratingRefining}</span>}
                       {p.addedByClub && <span className="chip">{t.p.addedByClub}</span>}
                       {p.claimed && me.user && myId !== p.id && <ProfileDisputeButton playerId={p.id} />}
                     </div>
@@ -102,6 +116,8 @@ export function Profile() {
                     <div className="fact stat">
                       <span>{t.p.rating}</span>
                       <b style={{ color: 'var(--holo)' }}>{r.rating ?? '—'}</b>
+                      {r.startRating && <span className="small muted">{t.rs.startRating} · {t.a.levels[levelKey(p.startLevel)] ?? p.startLevel}</span>}
+                      {r.source && <span className="small muted">{t.rs.sources[r.source]}</span>}
                     </div>
                     <div className="fact stat">
                       <span>{t.p.max}</span>
@@ -128,7 +144,7 @@ export function Profile() {
                       <b>{r.winRate == null ? '—' : `${r.winRate}%`}</b>
                     </div>
                   </div>
-                  {r.calibration && <p className="note">{t.p.calibration(r.calibration.played, r.calibration.of)} · {t.misc.startLevel} {r.calibration.startLevel}</p>}
+                  {r.myK && <MyK k={r.myK} />}
                 </section>
               )}
               <section className="panel">
@@ -173,9 +189,7 @@ export function Profile() {
                                     <td className="num">
                                       {x.wins}–{x.losses}
                                     </td>
-                                    <td className="num">
-                                      <Delta value={x.delta} />
-                                    </td>
+                                    <td className="num">{x.calibrated ? <span className="small muted">{t.rs.calibrationRow}</span> : <Delta value={x.delta} />}</td>
                                   </tr>
                                   {open === x.tournamentId && (
                                     <tr>

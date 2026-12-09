@@ -14,27 +14,6 @@ export function RecalcBanner() {
   return status.data?.running ? <p className="note">{t.rating2.updating}</p> : null
 }
 
-export const CalibratingMark = () => (
-  <span className="chip chip--warn chip--mark" title={t.rating2.calibratingTitle} aria-label={t.rating2.calibratingTitle}>
-    {t.rating2.calibratingMark}
-  </span>
-)
-
-/** «К» and the start level next to a calibrating player's name. */
-export const CalibTag = ({ e }: { e: { calibrating?: boolean; startLevel?: number } | null | undefined }) =>
-  e?.calibrating ? (
-    <>
-      {' '}
-      <CalibratingMark />
-      {e.startLevel != null && (
-        <span className="muted small mono" title={t.misc.startLevel}>
-          {' '}
-          {e.startLevel}
-        </span>
-      )}
-    </>
-  ) : null
-
 /** Cabinet: tournaments I am playing right now with the preliminary delta. */
 export function LiveDeltas() {
   const { me } = useSession()

@@ -41,6 +41,11 @@ describe('player import', () => {
     expect(rows[0]!.data).toMatchObject({ lastName: 'Ли; мл.', gender: 'm', cityId: 1, startLevel: 'amateur' })
     expect(rows[1]!.errors).toEqual(['import.gender', 'import.birth_year', 'import.city'])
   })
+  it('reads the eight levels; «сильный разрядник» needs a number', () => {
+    const levels = ['Сильный разрядник (1800)', 'сильный разрядник 2000', '2200', 'Разрядник', 'сильный', 'сильный разрядник', '1700']
+    const rows = validateImportRows([['Фамилия', 'Имя', 'Пол', 'Год рождения', 'Город', 'Уровень'], ...levels.map((l) => ['Ли', 'Ан', 'м', '1990', 'алматы', l])], cities, 2026)
+    expect(rows.map((r) => r.data?.startLevel ?? r.errors.join())).toEqual(['strong1800', 'strong2000', 'strong2200', 'ranked', 'advanced', 'import.level_strong_number', 'import.level'])
+  })
   it('rejects a file without required columns', () => {
     expect(validateImportRows([['Имя'], ['Ан']], cities)[0]!.errors).toContain('import.missing_column:lastName')
   })

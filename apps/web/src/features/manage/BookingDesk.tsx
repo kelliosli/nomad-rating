@@ -49,7 +49,7 @@ function PhoneBooking({ hallId, tableId, tableNumber, date, startMinutes, onClos
       {player ? (
         <p className="note row row--between">
           <span>
-            {player.name} · {player.rating ?? t.t.calibrating}
+            {player.name} · {player.rating ?? '—'}
           </span>
           <button className="button button--sm" onClick={() => setPlayer(null)}>
             ×

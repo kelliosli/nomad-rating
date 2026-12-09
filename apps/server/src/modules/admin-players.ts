@@ -5,10 +5,10 @@ import { z } from 'zod'
 import { searchWords } from '@nomad/shared'
 import { audit } from '../audit.ts'
 import { requirePlatformAdmin } from '../auth/access.ts'
-import { db, json } from '../db/index.ts'
+import { db } from '../db/index.ts'
 import { badRequest, conflict, handler, notFound } from '../http/errors.ts'
 import { intParam, parseBody, parseQuery } from '../http/validate.ts'
-import { runRecalc } from '../rating/recalc.ts'
+import { requestRecalc } from '../rating/recalc.ts'
 import { mergePlayers } from './club-players.ts'
 import { playerName } from './players.ts'
 
@@ -72,37 +72,31 @@ adminPlayersRouter.post(
 )
 
 /**
- * Manual rating correction. With `fromTournamentId` the player's state before that tournament is set to the new
- * rating and every later tournament is replayed (Stage 3 `recalculateFrom`); without it the current rating is set.
+ * Manual rating correction (spec 6.4.7): stored as an adjustment with its date (and optionally «from tournament X»),
+ * then the whole history is replayed, the adjustment applied at its point.
  */
 adminPlayersRouter.post(
   '/players/:id/rating',
   handler(async (req, res) => {
     const admin = requirePlatformAdmin(req)
     const id = intParam(req, 'id')
-    const body = parseBody(z.object({ rating: z.number().int().min(100).max(4000), fromTournamentId: z.number().int().positive().nullable().default(null), reason: z.string().trim().min(3).max(500) }), req)
-    const current = await db.selectFrom('player_ratings').select('rating').where('player_id', '=', id).where('kind', '=', 'singles').executeTakeFirst()
+    const body = parseBody(
+      z.object({ rating: z.number().int().min(100).max(4000), kind: z.enum(['singles', 'doubles']).default('singles'), fromTournamentId: z.number().int().positive().nullable().default(null), reason: z.string().trim().min(3).max(500) }),
+      req,
+    )
     await db.transaction().execute(async (trx) => {
       const player = await trx.selectFrom('players').select('id').where('id', '=', id).executeTakeFirst()
       if (!player) throw notFound('player.not_found')
       if (body.fromTournamentId) {
-        const snap = await trx.selectFrom('rating_snapshots').select(['state_before']).where('player_id', '=', id).where('kind', '=', 'singles').where('tournament_id', '=', body.fromTournamentId).executeTakeFirst()
-        if (!snap) throw conflict('rating.player_not_in_tournament')
-        const state = { rated_matches: 0, tournaments: 0, matches: 0, wins: 0, max_rating: null, last_rated_at: null, calibration: {}, ...(snap.state_before ?? {}), rating: body.rating, source: 'admin' as const }
-        await trx.updateTable('rating_snapshots').set({ state_before: json(state), rating_before: body.rating }).where('player_id', '=', id).where('kind', '=', 'singles').where('tournament_id', '=', body.fromTournamentId).execute()
-      } else {
-        await trx
-          .insertInto('player_ratings')
-          .values({ player_id: id, kind: 'singles', rating: body.rating, source: 'admin' })
-          .onConflict((oc) => oc.columns(['player_id', 'kind']).doUpdateSet({ rating: body.rating, source: 'admin', updated_at: new Date() }))
-          .execute()
+        const played = await trx.selectFrom('rating_snapshots').select('player_id').where('player_id', '=', id).where('kind', '=', body.kind).where('tournament_id', '=', body.fromTournamentId).executeTakeFirst()
+        if (!played) throw conflict('rating.player_not_in_tournament')
       }
-      await trx.insertInto('rating_adjustments').values({ player_id: id, rating_before: current?.rating ?? null, rating_after: body.rating, from_tournament_id: body.fromTournamentId, reason: body.reason, created_by: admin.id }).execute()
-      await audit({ actorUserId: admin.id, entity: 'player_rating', entityId: id, action: 'correct', before: { rating: current?.rating ?? null }, after: { rating: body.rating, fromTournamentId: body.fromTournamentId }, reason: body.reason }, trx)
+      const current = await trx.selectFrom('player_ratings').select('rating').where('player_id', '=', id).where('kind', '=', body.kind).executeTakeFirst()
+      await trx.insertInto('rating_adjustments').values({ player_id: id, kind: body.kind, rating_before: current?.rating ?? null, rating_after: body.rating, from_tournament_id: body.fromTournamentId, reason: body.reason, created_by: admin.id }).execute()
+      await audit({ actorUserId: admin.id, entity: 'player_rating', entityId: id, action: 'correct', before: { rating: current?.rating ?? null }, after: { kind: body.kind, rating: body.rating, fromTournamentId: body.fromTournamentId }, reason: body.reason }, trx)
     })
-    const replay = body.fromTournamentId ? await runRecalc(body.fromTournamentId) : null
-    const after = await db.selectFrom('player_ratings').select('rating').where('player_id', '=', id).where('kind', '=', 'singles').executeTakeFirst()
-    res.json({ rating: after?.rating ?? null, replay })
+    await requestRecalc({ reason: `adjustment of player ${id}`, actorUserId: admin.id })
+    res.json({ recalculating: true })
   }),
 )
 

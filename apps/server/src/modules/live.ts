@@ -26,8 +26,8 @@ liveRouter.get(
     const state = await conductState(t)
     const strip = <M extends { home: unknown; away: unknown }>(m: M) => {
       const side = (s: unknown) => {
-        const x = s as { name: string; rating: number | null; calibrating: boolean; startLevel: number } | null
-        return x ? { name: x.name, rating: x.rating, calibrating: x.calibrating, startLevel: x.startLevel } : null
+        const x = s as { name: string; rating: number | null; startLevel: number } | null
+        return x ? { name: x.name, rating: x.rating, startLevel: x.startLevel } : null
       }
       return { ...m, home: side(m.home), away: side(m.away), callResponses: undefined, reportedScore: undefined }
     }

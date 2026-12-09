@@ -6,6 +6,7 @@ import { errorText, t } from '../../i18n/index.ts'
 import { formatDate, formatDateTime } from '../../i18n/format.ts'
 import { Async, Field } from '../../ui/kit.tsx'
 import { ask } from '../../ui/dialogs.tsx'
+import { RatingSettings } from './RatingSettings.tsx'
 
 export const VIEW_AS_KEY = 'nomad.viewAsClub'
 
@@ -26,12 +27,13 @@ function useAction() {
 }
 
 type PlayerRow = { id: number; name: string; birthYear: number; city: string | null; rating: number | null; tournaments: number; user: { id: number; email: string; blocked: boolean } | null }
-type PlayerDetail = { id: number; name: string; rating: number | null; source: string | null; history: { id: number; title: string; at: string; rating_before: number | null; rating_after: number | null; delta: number }[]; adjustments: { id: number; rating_before: number | null; rating_after: number; reason: string; created_at: string }[] }
+type PlayerDetail = { id: number; name: string; rating: number | null; source: string | null; history: { id: number; title: string; at: string; rating_before: number | null; rating_after: number | null; delta: number }[]; adjustments: { id: number; kind: 'singles' | 'doubles'; rating_before: number | null; rating_after: number; reason: string; created_at: string }[] }
 
 function PlayerCard({ id, onChanged }: { id: number; onChanged: () => void }) {
   const state = useApi<PlayerDetail>(`/admin/players/${id}`)
   const [rating, setRating] = useState('')
   const [from, setFrom] = useState('')
+  const [kind, setKind] = useState<'singles' | 'doubles'>('singles')
   const [reason, setReason] = useState('')
   const { run, note } = useAction()
   return (
@@ -44,6 +46,12 @@ function PlayerCard({ id, onChanged }: { id: number; onChanged: () => void }) {
           <div className="form form--cols">
             <Field label={t.admin2.rating}>
               <input type="number" min={100} max={4000} value={rating} onChange={(e) => setRating(e.target.value)} />
+            </Field>
+            <Field label={t.doubles.kind}>
+              <select value={kind} onChange={(e) => setKind(e.target.value as 'singles' | 'doubles')}>
+                <option value="singles">{t.doubles.singles}</option>
+                <option value="doubles">{t.doubles.doubles}</option>
+              </select>
             </Field>
             <Field label={t.admin2.fromTournament}>
               <select value={from} onChange={(e) => setFrom(e.target.value)}>
@@ -65,12 +73,11 @@ function PlayerCard({ id, onChanged }: { id: number; onChanged: () => void }) {
               disabled={!rating || reason.trim().length < 3}
               onClick={() =>
                 void run(
-                  () => api<{ rating: number; replay: { tournaments: number; ms: number } | null }>(`/admin/players/${id}/rating`, { method: 'POST', json: { rating: Number(rating), fromTournamentId: from ? Number(from) : null, reason } }),
-                  (r) => {
-                    const res = r as { rating: number; replay: { tournaments: number; ms: number } | null }
+                  () => api(`/admin/players/${id}/rating`, { method: 'POST', json: { rating: Number(rating), kind, fromTournamentId: from ? Number(from) : null, reason } }),
+                  () => {
                     state.reload()
                     onChanged()
-                    return `${t.admin2.rating}: ${res.rating}${res.replay ? ` · ${t.admin2.replay(res.replay.tournaments, res.replay.ms)}` : ''}`
+                    return t.rs.started
                   },
                 )
               }
@@ -81,7 +88,7 @@ function PlayerCard({ id, onChanged }: { id: number; onChanged: () => void }) {
           {note}
           {p.adjustments.map((a) => (
             <p key={a.id} className="small muted">
-              {formatDateTime(a.created_at)}: {a.rating_before ?? '—'} → {a.rating_after} · {a.reason}
+              {formatDateTime(a.created_at)} · {a.kind === 'doubles' ? t.doubles.doubles : t.doubles.singles}: {a.rating_before ?? '—'} → {a.rating_after} · {a.reason}
             </p>
           ))}
         </div>
@@ -205,7 +212,14 @@ export function AdminSettings() {
   return (
     <div className="stack">
       <p className="small muted">{t.admin2.settingsHint}</p>
-      <Async state={state}>{(s) => <div className="grid grid--half">{Object.entries(s).map(([k, v]) => <SettingEditor key={k} name={k} value={v} />)}</div>}</Async>
+      <Async state={state}>
+        {(s) => (
+          <>
+            <RatingSettings settings={s} onSaved={state.reload} />
+            <div className="grid grid--half">{Object.entries(s).filter(([k]) => k !== 'rating' && k !== 'levels').map(([k, v]) => <SettingEditor key={k} name={k} value={v} />)}</div>
+          </>
+        )}
+      </Async>
     </div>
   )
 }

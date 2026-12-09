@@ -10,8 +10,17 @@ import { errorText, t } from '../../i18n/index.ts'
 import { Async, Field, Modal } from '../../ui/kit.tsx'
 import { useClub } from './ManageLayout.tsx'
 import { ImportPlayers } from './ImportPlayers.tsx'
+import { START_LEVELS, levelKey } from '@nomad/shared'
+import type { StartLevel } from '@nomad/shared'
 
-type Duplicate = { id: number; name: string; birthYear: number; city: string | null }
+const LevelOptions = () =>
+  (Object.keys(START_LEVELS) as StartLevel[]).map((k) => (
+    <option key={k} value={k}>
+      {t.a.levels[k]}
+    </option>
+  ))
+
+type Duplicate ={ id: number; name: string; birthYear: number; city: string | null }
 
 export function NewPlayer({ onClose, onCreated }: { onClose: () => void; onCreated: (code: string, id: number) => void }) {
   const { club } = useClub()
@@ -76,11 +85,7 @@ export function NewPlayer({ onClose, onCreated }: { onClose: () => void; onCreat
         </Field>
         <Field label={t.a.startLevel}>
           <select name="startLevel" defaultValue="amateur">
-            {Object.entries(t.a.levels).map(([k, v]) => (
-              <option key={k} value={k}>
-                {v}
-              </option>
-            ))}
+            <LevelOptions />
           </select>
         </Field>
         {duplicates.length > 0 && (
@@ -111,28 +116,15 @@ function LevelCell({ p, onDone }: { p: ClubPlayer; onDone: () => void }) {
     void api(`/clubs/${club.id}/players/${p.id}/start-level`, { method: 'POST', json })
       .then(onDone)
       .catch((e: unknown) => setError(errorText(e)))
-  if (p.rating != null) return <>{p.rating}</>
+  const known = Object.values(START_LEVELS).includes(p.startLevel as never)
   return (
     <span className="stack">
-      <select aria-label={t.m.changeLevel} value={Object.keys(t.a.levels).find((k) => t.a.levels[k]?.includes(`(${p.startLevel})`)) ?? ''} onChange={(e) => send({ startLevel: e.target.value })}>
-        {!Object.values(t.a.levels).some((v) => v.includes(`(${p.startLevel})`)) && <option value="">{p.startLevel}</option>}
-        {Object.entries(t.a.levels).map(([k, v]) => (
-          <option key={k} value={k}>
-            {v}
-          </option>
-        ))}
+      {p.rating != null && <span>{p.rating}</span>}
+      <select aria-label={t.m.changeLevel} title={p.levelOpen ? undefined : t.m.levelLocked} disabled={!p.levelOpen} value={known ? levelKey(p.startLevel) : ''} onChange={(e) => send({ startLevel: e.target.value })}>
+        {!known && <option value="">{p.startLevel}</option>}
+        <LevelOptions />
       </select>
-      {p.levelStatus === 'pending' && (
-        <span className="row small">
-          <span className="chip chip--warn">{t.m.levelPending(p.requestedLevel ?? 1600)}</span>
-          <button className="button button--sm button--primary" onClick={() => send({ decision: 'confirm' })}>
-            {t.m.confirmLevel}
-          </button>
-          <button className="button button--sm" onClick={() => send({ decision: 'reject' })}>
-            {t.m.rejectLevel}
-          </button>
-        </span>
-      )}
+      {!p.levelOpen && <span className="small muted">{t.m.levelLocked}</span>}
       {error && <span className="note note--error">{error}</span>}
     </span>
   )

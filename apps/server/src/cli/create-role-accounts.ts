@@ -3,13 +3,14 @@
 // ROLE_PASSWORD (re)sets every password; without it existing passwords are kept and only missing accounts fail.
 // No tournaments or ratings are invented: players start without history.
 
-import { DEFAULT_BOOKING_SETTINGS, emptyCalibration } from '@nomad/engine'
+import { DEFAULT_BOOKING_SETTINGS } from '@nomad/engine'
 import { RIGHT_TEMPLATES, START_LEVELS, searchName } from '@nomad/shared'
 import type { ClubRight } from '@nomad/shared'
 import { hashPassword } from '../auth/password.ts'
 import { db, json } from '../db/index.ts'
 import type { Transaction } from '../db/index.ts'
 import type { Database } from '../db/types.ts'
+import { syncStartRating } from '../rating/service.ts'
 
 type Trx = Transaction<Database>
 type Profile = { first: string; last: string; gender: 'm' | 'f'; year: number; level: number }
@@ -74,7 +75,7 @@ async function account(trx: Trx, local: string, hash: string | null, cityId: num
       .values({ user_id: userId, first_name: p.first, last_name: p.last, gender: p.gender, birth_year: p.year, city_id: cityId, start_level: p.level, search_name: searchName({ firstName: p.first, lastName: p.last }) })
       .returning('id')
       .executeTakeFirstOrThrow()
-    await trx.insertInto('player_ratings').values({ player_id: row.id, kind: 'singles', rating: null, calibration: json(emptyCalibration()) }).execute()
+    await syncStartRating(trx, row.id)
   }
   return userId
 }

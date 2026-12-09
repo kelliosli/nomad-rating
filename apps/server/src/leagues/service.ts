@@ -220,7 +220,7 @@ export async function addParticipants(trx: Trx, seasonId: number, playerIds: num
   return { added: playerIds.length, warnings }
 }
 
-/** L-3/L-15: into the draft — by rating (current singles rating, start level while calibrating) or manually. Players see it after publishDraft. */
+/** L-3/L-15: into the draft — by rating (current singles rating) or manually. Players see it after publishDraft. */
 export async function distribute(trx: Trx, seasonId: number, userId: number | null, manual?: { participantId: number; divisionId: number }[]) {
   const { league } = await seasonContext(trx, seasonId)
   const divisions = await divisionsOf(trx, seasonId)
@@ -726,8 +726,9 @@ async function rateFixture(trx: Trx, fixtureId: number) {
   const ps = await trx.selectFrom('league_participants').select(['id', 'player_id']).where('id', 'in', [f.home_participant, f.away_participant]).execute()
   const home = ps.find((p) => p.id === f.home_participant)!.player_id
   const away = ps.find((p) => p.id === f.away_participant)!.player_id
-  const delta = await applyLeagueFixtureRating(trx, home, away, f.sets_home > f.sets_away)
-  await trx.updateTable('league_fixtures').set({ rating_home: delta.home, rating_away: delta.away }).where('id', '=', f.id).execute()
+  const at = new Date()
+  const delta = await applyLeagueFixtureRating(trx, home, away, f.sets_home > f.sets_away, at)
+  await trx.updateTable('league_fixtures').set({ rating_home: delta.home, rating_away: delta.away, rated_at: at }).where('id', '=', f.id).execute()
 }
 
 /** L-7: a fixture not played by the end of its window — the organiser gives a technical defeat to one side or both. */

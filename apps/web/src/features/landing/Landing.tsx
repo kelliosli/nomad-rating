@@ -195,10 +195,6 @@ export function Landing() {
                   <b className="up up--big">+18</b>
                   <span>{t.landing.s3Stronger}</span>
                 </div>
-                <div>
-                  <b>3</b>
-                  <span>{t.landing.s3Calibration}</span>
-                </div>
               </div>
             </div>
           </article>

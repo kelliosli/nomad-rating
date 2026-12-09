@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react'
 import type { RatingRow } from '../../api/types.ts'
 import { useApi } from '../../app/hooks.ts'
-import { CalibratingMark } from '../rating/widgets.tsx'
 
-/** Name search over all players (incl. calibrating and inactive); calls onPick with the chosen row. */
+/** Name search over all players (incl. inactive); calls onPick with the chosen row. */
 export function PlayerSearch({ placeholder, onPick, exclude }: { placeholder: string; onPick: (p: RatingRow) => void; exclude?: number }) {
   const [q, setQ] = useState('')
   const [term, setTerm] = useState('')
@@ -11,7 +10,7 @@ export function PlayerSearch({ placeholder, onPick, exclude }: { placeholder: st
     const id = setTimeout(() => setTerm(q.trim()), 300)
     return () => clearTimeout(id)
   }, [q])
-  const list = useApi<{ items: RatingRow[] }>(term.length >= 2 ? `/players?${new URLSearchParams({ q: term, limit: '8', inactive: 'true', calibrating: 'true' })}` : null)
+  const list = useApi<{ items: RatingRow[] }>(term.length >= 2 ? `/players?${new URLSearchParams({ q: term, limit: '8', inactive: 'true' })}` : null)
   const items = term.length >= 2 ? (list.data?.items ?? []).filter((p) => p.id !== exclude) : []
   return (
     <div className="stack">
@@ -34,7 +33,7 @@ export function PlayerSearch({ placeholder, onPick, exclude }: { placeholder: st
                   <span>{[p.city, p.birthYear].filter(Boolean).join(' · ')}</span>
                 </div>
               </div>
-              {p.calibrating ? <CalibratingMark /> : <span className="mono">{p.rating}</span>}
+              <span className="mono">{p.rating ?? '—'}</span>
             </button>
           ))}
         </div>

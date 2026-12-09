@@ -2,7 +2,6 @@
 
 import { Router } from 'express'
 import { z } from 'zod'
-import { DEFAULT_ELO } from '@nomad/engine'
 import { ENTRY_OCCUPYING } from '@nomad/shared'
 import { db } from '../db/index.ts'
 import { handler } from '../http/errors.ts'
@@ -80,8 +79,8 @@ catalogRouter.get(
       .select(['p.id', 'p.first_name', 'p.last_name', 'p.photo_url', 'ci.name_ru as city', 'r.rating'])
       .where('r.kind', '=', 'singles')
       .where('r.rating', 'is not', null)
-      // Provisional ratings (< 15 matches) do not appear in the home top list.
-      .where('r.rated_matches', '>=', DEFAULT_ELO.provisionalMatches)
+      // Spec 6.5: everyone with a rated match or an RTTF rating, on equal terms.
+      .where((eb) => eb.or([eb('r.rated_matches', '>', 0), eb('r.source', '=', 'rttf')]))
     if (city) top = top.where('ci.slug', '=', city)
     let clubs = db
       .selectFrom('clubs as c')

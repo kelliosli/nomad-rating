@@ -27,7 +27,6 @@ type Phrases = {
   cancelled: string
   reminder: (d: D) => Msg
   results: (d: D) => Msg
-  calibration: (d: D) => Msg
   newTournament: string
   dispute: string
   bookingConfirmed: (d: D) => Msg
@@ -71,12 +70,6 @@ const time = (v: unknown) => new Date(s(v)).toLocaleTimeString('ru-RU', { hour: 
 const tg = (v: unknown) => Math.round(Number(v ?? 0) / 100)
 const delta = (v: unknown) => (v == null ? '' : `${Number(v) > 0 ? '+' : ''}${s(v)}`)
 const sets = (d: D) => (d.setsHome != null && d.setsAway != null ? `${s(d.setsHome)}:${s(d.setsAway)}` : '')
-const formula = (d: D, best: string, worst: string) =>
-  d.bestWin != null && d.worstLoss != null
-    ? `(${best} ${s(d.bestWin)} + ${worst} ${s(d.worstLoss)}) / 2 = ${s(d.rating)}`
-    : d.bestWin != null
-      ? `${best} ${s(d.bestWin)} + 100 = ${s(d.rating)}`
-      : `${worst} ${s(d.worstLoss)} − 100 = ${s(d.rating)}`
 const when = (v: unknown) => new Date(s(v)).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Almaty' })
 const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1)
 const rated = (d: D, word: string) => (d.opponentRating != null ? ` (${word} ${s(d.opponentRating)})` : '')
@@ -96,7 +89,6 @@ const P: Record<Lang, Phrases> = {
     cancelled: 'Турнир отменён',
     reminder: (d) => ({ title: `Турнир через ${s(d.hours)} ч`, body: `Начало: ${s(d.startsAtText)}` }),
     results: (d) => ({ title: 'Итоги турнира', body: `Место: ${s(d.place) || '—'}${d.delta != null ? ` · рейтинг ${delta(d.delta)}` : ''}` }),
-    calibration: (d) => ({ title: `Калибровка завершена: рейтинг ${s(d.rating)}`, body: cap(formula(d, 'лучшая победа', 'худшее поражение')) }),
     newTournament: 'Новый турнир для вас',
     dispute: 'Ответ по спорному счёту',
     bookingConfirmed: (d) => ({ title: `Бронь подтверждена · стол ${s(d.table)}`, body: `Оплата в клубе: ${tg(d.price)} ₸\nОтменить: ${s(d.cancelUrl)}` }),
@@ -150,7 +142,6 @@ const P: Record<Lang, Phrases> = {
     cancelled: 'Турнир тоқтатылды',
     reminder: (d) => ({ title: `Турнирге ${s(d.hours)} сағ қалды`, body: `Басталуы: ${s(d.startsAtText)}` }),
     results: (d) => ({ title: 'Турнир қорытындысы', body: `Орын: ${s(d.place) || '—'}${d.delta != null ? ` · рейтинг ${delta(d.delta)}` : ''}` }),
-    calibration: (d) => ({ title: `Калибрлеу аяқталды: рейтинг ${s(d.rating)}`, body: cap(formula(d, 'ең жақсы жеңіс', 'ең нашар жеңіліс')) }),
     newTournament: 'Сізге жаңа турнир',
     dispute: 'Дауланған есеп бойынша жауап',
     bookingConfirmed: (d) => ({ title: `Брондау расталды · ${s(d.table)}-үстел`, body: `Клубта төлеу: ${tg(d.price)} ₸\nБас тарту: ${s(d.cancelUrl)}` }),
@@ -204,7 +195,6 @@ const P: Record<Lang, Phrases> = {
     cancelled: 'Tournament cancelled',
     reminder: (d) => ({ title: `Tournament in ${s(d.hours)} h`, body: `Starts: ${s(d.startsAtText)}` }),
     results: (d) => ({ title: 'Tournament results', body: `Place: ${s(d.place) || '—'}${d.delta != null ? ` · rating ${delta(d.delta)}` : ''}` }),
-    calibration: (d) => ({ title: `Calibration complete: rating ${s(d.rating)}`, body: cap(formula(d, 'best win', 'worst loss')) }),
     newTournament: 'A new tournament for you',
     dispute: 'Reply on a disputed score',
     bookingConfirmed: (d) => ({ title: `Booking confirmed · table ${s(d.table)}`, body: `Pay at the club: ${tg(d.price)} ₸\nCancel: ${s(d.cancelUrl)}` }),
@@ -309,8 +299,6 @@ function renderDefault(type: string, d: D, lang: Lang): Rendered {
       const m = p.results(d)
       return out({ title: m.title, body: lines(title, m.body) }, tUrl)
     }
-    case 'calibration_done':
-      return out(p.calibration(d), d.playerId ? `${site}/players/${s(d.playerId)}` : me)
     case 'new_tournament':
       return out({ title: p.newTournament, body: lines(title, `${s(d.club)} · ${s(d.startsAtText)}`) }, tUrl)
     case 'dispute_update':

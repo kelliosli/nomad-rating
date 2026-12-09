@@ -6,7 +6,7 @@ import { useSession } from '../../app/auth.tsx'
 import { useApi } from '../../app/hooks.ts'
 import { t } from '../../i18n/index.ts'
 import { Async, Delta, Seg } from '../../ui/kit.tsx'
-import { CalibratingMark, RecalcBanner } from '../rating/widgets.tsx'
+import { RecalcBanner } from '../rating/widgets.tsx'
 
 const PAGE = 50
 
@@ -19,7 +19,6 @@ export function RatingList() {
   const [inactive, setInactive] = useState(false)
   const [ageMin, setAgeMin] = useState('')
   const [ageMax, setAgeMax] = useState('')
-  const [calibrating, setCalibrating] = useState(false)
   const [offset, setOffset] = useState(0)
   const [kind, setKind] = useState<'singles' | 'doubles'>('singles')
 
@@ -39,7 +38,6 @@ export function RatingList() {
   if (inactive) query.set('inactive', 'true')
   if (/^\d+$/.test(ageMin)) query.set('ageMin', ageMin)
   if (/^\d+$/.test(ageMax)) query.set('ageMax', ageMax)
-  if (calibrating) query.set('calibrating', 'true')
   const list = useApi<{ total: number; items: RatingRow[] }>(`/players?${query}`)
   const reset = <T,>(set: (v: T) => void) => (v: T) => {
     set(v)
@@ -82,10 +80,6 @@ export function RatingList() {
             <input type="checkbox" checked={inactive} onChange={(e) => reset(setInactive)(e.target.checked)} />
             {t.r.showInactive}
           </label>
-          <label className="check">
-            <input type="checkbox" checked={calibrating} onChange={(e) => reset(setCalibrating)(e.target.checked)} />
-            {t.rating2.showCalibrating}
-          </label>
         </div>
       </header>
       <RecalcBanner />
@@ -120,8 +114,7 @@ export function RatingList() {
                         </td>
                         <td className="muted">{p.city}</td>
                         <td className="num">
-                          {p.calibrating ? <CalibratingMark /> : <b>{p.rating}</b>}
-                          {p.provisional && !p.calibrating && <span className="chip chip--warn" style={{ marginLeft: 6 }}>{t.t.calibrating}</span>}
+                          <b>{p.rating ?? '—'}</b>
                         </td>
                         <td className="num">
                           <Delta value={p.change30d} />

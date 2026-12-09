@@ -276,15 +276,6 @@ export function TournamentPage() {
                                   <td className="muted">{p.city}</td>
                                   <td className="num">
                                     {p.rating ?? p.startLevel}
-                                    {p.calibrating && (
-                                      <span
-                                        className="chip chip--warn"
-                                        title={t.t.calibrating}
-                                        style={{ marginLeft: 6 }}
-                                      >
-                                        {t.t.calibrating}
-                                      </span>
-                                    )}
                                   </td>
                                   {running && (
                                     <td className="num" title={t.rating2.preliminaryHint}>

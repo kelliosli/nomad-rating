@@ -8,7 +8,7 @@ import { generateSecret, generateURI, verify } from 'otplib'
 import { z } from 'zod'
 import { SPORT_RANKS, START_LEVELS, searchName } from '@nomad/shared'
 import { config } from '../config.ts'
-import { db, json } from '../db/index.ts'
+import { db } from '../db/index.ts'
 import type { Transaction } from '../db/index.ts'
 import type { Database } from '../db/types.ts'
 import { audit } from '../audit.ts'
@@ -22,6 +22,8 @@ import { mails, sendMail, siteLink } from '../mail/index.ts'
 import { removeFile } from '../storage/index.ts'
 import { currentUserView, limiter } from './auth.ts'
 import { selfLevel } from './club-players.ts'
+import { requestRecalc } from '../rating/recalc.ts'
+import { startLevelOpen, syncStartRating } from '../rating/service.ts'
 
 export const accountRouter = Router()
 export const myAccountRouter = Router()
@@ -287,7 +289,7 @@ accountRouter.post(
         })
         .returning('id')
         .executeTakeFirstOrThrow()
-      await trx.insertInto('player_ratings').values({ player_id: player.id, kind: 'singles', rating: null, calibration: json({ tournaments: 0 }) }).execute()
+      await syncStartRating(trx, player.id)
       await audit({ actorUserId: user.id, entity: 'player', entityId: player.id, action: 'create_profile' }, trx)
     })
     res.json(await userView(user.id, req))
@@ -383,11 +385,12 @@ myAccountRouter.patch(
     if (!user.playerId) throw forbidden('player.profile_required')
     const body = parseBody(profileUpdate, req)
     const before = await db.selectFrom('players').selectAll().where('id', '=', user.playerId).executeTakeFirstOrThrow()
-    if (body.startLevel) {
-      // R-2: the start level only matters until the first rating.
-      const rating = await db.selectFrom('player_ratings').select('rating').where('player_id', '=', before.id).where('kind', '=', 'singles').executeTakeFirst()
-      if (rating?.rating != null) throw conflict('player.start_level_locked')
+    if (body.startLevel && START_LEVELS[body.startLevel] !== before.start_level) {
+      // Spec 5.2: only until the first rated match or RTTF transfer; a level above 1600 set by a club stays with the club.
+      if (!(await startLevelOpen(db, before.id))) throw conflict('player.start_level_locked')
+      if (before.level_by_club && before.start_level > START_LEVELS.ranked) throw forbidden('player.level_set_by_club')
     }
+    const levelChanged = body.startLevel != null && START_LEVELS[body.startLevel] !== before.start_level
     const name = {
       firstName: body.firstName ?? before.first_name,
       lastName: body.lastName ?? before.last_name,
@@ -405,12 +408,15 @@ myAccountRouter.patch(
         ...(body.cityId && { city_id: body.cityId }),
         ...(body.hand !== undefined && { hand: body.hand }),
         ...(body.sportRank !== undefined && { sport_rank: body.sportRank }),
-        ...(body.startLevel && selfLevel(body.startLevel)),
+        ...(levelChanged && selfLevel(body.startLevel!)),
         updated_at: new Date(),
       })
       .where('id', '=', before.id)
       .execute()
-    await audit({ actorUserId: user.id, entity: 'player', entityId: before.id, action: 'update_profile', after: body })
+    if (levelChanged) await syncStartRating(db, before.id)
+    await audit({ actorUserId: user.id, entity: 'player', entityId: before.id, action: 'update_profile', before: body.birthYear && body.birthYear !== before.birth_year ? { birthYear: before.birth_year } : undefined, after: body })
+    // Age bonuses of K depend on the birth year (spec 6.4.9).
+    if (body.birthYear && body.birthYear !== before.birth_year && !(await startLevelOpen(db, before.id))) await requestRecalc({ reason: `birth year of player ${before.id}`, actorUserId: user.id })
     res.json(await userView(user.id, req))
   }),
 )

@@ -4,15 +4,13 @@
 import { Router } from 'express'
 import { sql } from 'kysely'
 import { z } from 'zod'
-import { DEFAULT_ELO, isProvisional } from '@nomad/engine'
 import { searchWords } from '@nomad/shared'
 import { db } from '../db/index.ts'
+import { entrantsAt, ratingParams } from '../rating/service.ts'
 import { handler, notFound } from '../http/errors.ts'
 import { intParam, pageQuery, parseQuery } from '../http/validate.ts'
 
 export const playersRouter = Router()
-
-const INACTIVE_MONTHS = 12
 
 const listQuery = z.object({
   kind: z.enum(['singles', 'doubles']).default('singles'),
@@ -22,13 +20,12 @@ const listQuery = z.object({
   ageMax: z.coerce.number().int().optional(),
   q: z.string().trim().max(100).optional(),
   inactive: z.enum(['true', 'false']).default('false'),
-  calibrating: z.enum(['true', 'false']).default('false'),
   ...pageQuery,
 })
 
 export const playerName = (p: { first_name: string; last_name: string }) => `${p.last_name} ${p.first_name}`
 
-/** Rating list: everyone with a rating; filters by city, gender, age and name; rank inside the filter. */
+/** Rating list (spec 6.5): players with a rated match or an RTTF rating; filters by city, gender, age and name. */
 playersRouter.get(
   '/',
   handler(async (req, res) => {
@@ -40,12 +37,14 @@ playersRouter.get(
       .innerJoin('players as p', 'p.id', 'r.player_id')
       .leftJoin('cities as c', 'c.id', 'p.city_id')
       .where('r.kind', '=', q.kind)
-    if (q.calibrating !== 'true') base = base.where('r.rating', 'is not', null)
+      .where('r.rating', 'is not', null)
+      .where((eb) => eb.or([eb('r.rated_matches', '>', 0), eb('r.source', '=', 'rttf')]))
     if (q.city) base = base.where('c.slug', '=', q.city)
     if (q.gender) base = base.where('p.gender', '=', q.gender)
     if (q.ageMin != null) base = base.where('p.birth_year', '<=', year - q.ageMin)
     if (q.ageMax != null) base = base.where('p.birth_year', '>=', year - q.ageMax)
-    if (q.inactive !== 'true') base = base.where((eb) => eb.or([eb('r.last_rated_at', '>', new Date(Date.now() - INACTIVE_MONTHS * 30 * 86400000)), eb('r.rating', 'is', null)]))
+    const { inactiveDays } = await ratingParams(db)
+    if (q.inactive !== 'true') base = base.where((eb) => eb.or([eb('r.last_rated_at', '>', new Date(Date.now() - inactiveDays * 86400000)), eb('r.last_rated_at', 'is', null)]))
     const ranked = base.select([
       'p.id',
       'p.first_name',
@@ -56,7 +55,6 @@ playersRouter.get(
       'c.name_ru as city',
       'c.slug as city_slug',
       'r.rating',
-      'r.rated_matches',
       'r.matches',
       'r.wins',
       'p.search_name',
@@ -82,8 +80,6 @@ playersRouter.get(
         photoUrl: r.photo_url,
         city: r.city,
         rating: r.rating,
-        calibrating: r.rating == null,
-        provisional: isProvisional({ ratedMatches: r.rated_matches }),
         change30d: r.rating_30d_ago == null ? null : (r.rating ?? 0) - r.rating_30d_ago,
         matches: r.matches,
         winRate: r.matches ? Math.round((r.wins / r.matches) * 100) : null,
@@ -104,7 +100,7 @@ playersRouter.get(
       .select(['p.id', 'p.first_name', 'p.last_name', 'p.birth_year', 'p.photo_url', 'c.name_ru as city', 'r.rating', 'p.start_level'])
     for (const word of searchWords(q)) query = query.where('p.search_name', 'like', `%${word}%`)
     const rows = await query.orderBy('p.last_name').limit(20).execute()
-    res.json(rows.map((r) => ({ id: r.id, name: playerName(r), birthYear: r.birth_year, city: r.city, rating: r.rating, calibrating: r.rating == null, startLevel: r.start_level, photoUrl: r.photo_url })))
+    res.json(rows.map((r) => ({ id: r.id, name: playerName(r), birthYear: r.birth_year, city: r.city, rating: r.rating, startLevel: r.start_level, photoUrl: r.photo_url })))
   }),
 )
 
@@ -115,16 +111,19 @@ playersRouter.get(
     const p = await db
       .selectFrom('players as p')
       .leftJoin('cities as c', 'c.id', 'p.city_id')
-      .select(['p.id', 'p.first_name', 'p.last_name', 'p.gender', 'p.birth_year', 'p.hand', 'p.photo_url', 'p.sport_rank', 'p.start_level', 'p.added_by_club_id', 'p.user_id', 'c.name_ru as city', 'c.slug as city_slug', 'p.city_id'])
+      .select(['p.id', 'p.first_name', 'p.last_name', 'p.gender', 'p.birth_year', 'p.hand', 'p.photo_url', 'p.sport_rank', 'p.start_level', 'p.level_by_club', 'p.added_by_club_id', 'p.user_id', 'c.name_ru as city', 'c.slug as city_slug', 'p.city_id'])
       .where('p.id', '=', id)
       .executeTakeFirst()
     if (!p) throw notFound('player.not_found')
     const ratings = await db.selectFrom('player_ratings').selectAll().where('player_id', '=', id).execute()
+    const own = req.user?.playerId === id
+    const params = own ? await ratingParams(db) : null
     const ratingView = await Promise.all(
       ratings.map(async (r) => {
         let placeOverall: number | null = null
         let placeCity: number | null = null
-        if (r.rating != null) {
+        const listed = r.rating != null && (r.rated_matches > 0 || r.source === 'rttf')
+        if (listed) {
           const better = await db
             .selectFrom('player_ratings as x')
             .innerJoin('players as y', 'y.id', 'x.player_id')
@@ -133,16 +132,19 @@ playersRouter.get(
               sql<number>`count(*) filter (where y.city_id = ${p.city_id})`.as('city'),
             ])
             .where('x.kind', '=', r.kind)
-            .where('x.rating', '>', r.rating)
+            .where('x.rating', '>', r.rating!)
+            .where((eb) => eb.or([eb('x.rated_matches', '>', 0), eb('x.source', '=', 'rttf')]))
             .executeTakeFirstOrThrow()
           placeOverall = Number(better.overall) + 1
           placeCity = Number(better.city) + 1
         }
+        // «Мой K» (spec И-5): only for the player himself, as it would be at a tournament starting now.
+        const k = own && r.rating != null ? (await entrantsAt(db, r.kind, [id], new Date())).get(id)! : null
         return {
           kind: r.kind,
           rating: r.rating,
           source: r.source,
-          provisional: isProvisional({ ratedMatches: r.rated_matches }),
+          startRating: r.rated_matches === 0,
           maxRating: r.max_rating,
           tournaments: r.tournaments,
           matches: r.matches,
@@ -150,10 +152,7 @@ playersRouter.get(
           winRate: r.matches ? Math.round((r.wins / r.matches) * 100) : null,
           placeOverall,
           placeCity,
-          calibration:
-            r.rating == null
-              ? { played: r.calibration.tournaments ?? 0, of: DEFAULT_ELO.calibrationTournaments, startLevel: p.start_level }
-              : null,
+          myK: k && params ? { k: k.k, parts: k.parts, officialMatches: r.rated_matches, noviceMatches: params.noviceMatches, returnLeft: r.return_left } : null,
         }
       }),
     )
@@ -171,6 +170,8 @@ playersRouter.get(
       citySlug: p.city_slug,
       addedByClub: p.added_by_club_id != null && p.user_id == null,
       claimed: p.user_id != null,
+      startLevel: p.start_level,
+      levelByClub: p.level_by_club,
       ratings: ratingView,
     })
   }),
@@ -208,7 +209,7 @@ playersRouter.get(
       .innerJoin('tournaments as t', 't.id', 'e.tournament_id')
       .innerJoin('clubs as c', 'c.id', 't.club_id')
       .leftJoin('rating_snapshots as s', (j) => j.onRef('s.tournament_id', '=', 't.id').onRef('s.player_id', '=', 'e.player_id').on('s.kind', '=', 'singles'))
-      .select(['t.id', 't.slug', 't.title', 't.starts_at', 'c.name as club', 'e.final_place', 'e.final_place_to', 's.matches', 's.wins', 's.delta', 's.rating_after', 'e.id as entry_id'])
+      .select(['t.id', 't.slug', 't.title', 't.starts_at', 'c.name as club', 'e.final_place', 'e.final_place_to', 's.matches', 's.wins', 's.delta', 's.rating_after', 's.calibrated', 'e.id as entry_id'])
       .where('e.player_id', '=', id)
       .where('t.status', 'in', ['finished', 'finished_early'])
       .orderBy('t.starts_at', 'desc')
@@ -225,6 +226,7 @@ playersRouter.get(
         wins: r.wins ?? 0,
         losses: (r.matches ?? 0) - (r.wins ?? 0),
         delta: r.delta ?? 0,
+        calibrated: r.calibrated ?? false,
         ratingAfter: r.rating_after,
       })),
     )

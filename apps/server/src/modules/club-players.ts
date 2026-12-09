@@ -4,9 +4,9 @@ import { randomInt } from 'node:crypto'
 import { Router } from 'express'
 import { sql } from 'kysely'
 import { z } from 'zod'
-import { START_LEVELS, normalizeText, searchName } from '@nomad/shared'
+import { SELF_LEVELS, START_LEVELS, normalizeText, searchName } from '@nomad/shared'
 import type { StartLevel } from '@nomad/shared'
-import { db, json } from '../db/index.ts'
+import { db } from '../db/index.ts'
 import type { Db, Transaction } from '../db/index.ts'
 import type { Database } from '../db/types.ts'
 import { audit } from '../audit.ts'
@@ -16,17 +16,18 @@ import { intParam, parseBody } from '../http/validate.ts'
 import { validateImportRows } from './import-rows.ts'
 import type { ImportPlayer } from './import-rows.ts'
 import { readTable, tableUpload } from './tabular.ts'
+import { startLevelOpen, syncStartRating } from '../rating/service.ts'
 
 export const clubPlayersRouter = Router()
 export const claimRouter = Router()
 
 type Exec = Db | Transaction<Database>
 
-/** A self-chosen level; «разрядник» stays at the default level until an organiser confirms it. */
-export const selfLevel = (level: StartLevel) =>
-  level === 'ranked'
-    ? { start_level: START_LEVELS.amateur, requested_level: START_LEVELS.ranked, level_status: 'pending' as const }
-    : { start_level: START_LEVELS[level], requested_level: null, level_status: null }
+/** A self-chosen level applies at once; a level above 1600 is club-only, so a forged one is stored as 1600 (spec 11). */
+export const selfLevel = (level: StartLevel) => ({
+  start_level: (SELF_LEVELS as readonly StartLevel[]).includes(level) ? START_LEVELS[level] : START_LEVELS.ranked,
+  level_by_club: false,
+})
 
 export const newClaimCode = () => String(randomInt(100000, 999999)) + String(randomInt(0, 1000)).padStart(3, '0')
 
@@ -56,6 +57,7 @@ export async function createClubPlayer(trx: Transaction<Database>, clubId: numbe
       birth_year: p.birthYear,
       city_id: p.cityId,
       start_level: START_LEVELS[p.startLevel],
+      level_by_club: true,
       added_by_club_id: clubId,
       contact_email: p.email,
       claim_code: newClaimCode(),
@@ -63,7 +65,7 @@ export async function createClubPlayer(trx: Transaction<Database>, clubId: numbe
     })
     .returning(['id', 'claim_code'])
     .executeTakeFirstOrThrow()
-  await trx.insertInto('player_ratings').values({ player_id: row.id, kind: 'singles', rating: null, calibration: json({ tournaments: 0 }) }).execute()
+  await syncStartRating(trx, row.id)
   await audit({ actorUserId, clubId, entity: 'player', entityId: row.id, action, after: p }, trx)
   return row
 }
@@ -118,28 +120,23 @@ clubPlayersRouter.post(
   }),
 )
 
-/** R-12: the club corrects the start level while the player has no rating yet; also confirms or rejects «разрядник». */
+/** R-12 / spec 5.4: the club assigns any of the eight levels while the player has no rated match and no RTTF rating. */
 clubPlayersRouter.post(
   '/:id/players/:playerId/start-level',
   handler(async (req, res) => {
     const clubId = intParam(req, 'id')
     const user = await requireClubRight(req, clubId, 'players')
-    const body = parseBody(z.union([z.object({ startLevel: z.enum(Object.keys(START_LEVELS) as [StartLevel]) }), z.object({ decision: z.enum(['confirm', 'reject']) })]), req)
+    const body = parseBody(z.object({ startLevel: z.enum(Object.keys(START_LEVELS) as [StartLevel]) }), req)
     const playerId = intParam(req, 'playerId')
     const result = await db.transaction().execute(async (trx) => {
-      const p = await trx.selectFrom('players').select(['id', 'start_level', 'requested_level', 'level_status']).where('id', '=', playerId).forUpdate().executeTakeFirst()
+      const p = await trx.selectFrom('players').select(['id', 'start_level', 'level_by_club']).where('id', '=', playerId).forUpdate().executeTakeFirst()
       if (!p) throw notFound('player.not_found')
-      const rating = await trx.selectFrom('player_ratings').select('rating').where('player_id', '=', playerId).where('kind', '=', 'singles').executeTakeFirst()
-      if (rating?.rating != null) throw conflict('player.start_level_locked')
-      let set: { start_level: number; requested_level: null; level_status: 'confirmed' | 'rejected' | null }
-      if ('decision' in body) {
-        if (p.level_status !== 'pending' || p.requested_level == null) throw conflict('player.level_not_pending')
-        set = { start_level: body.decision === 'confirm' ? p.requested_level : p.start_level, requested_level: null, level_status: body.decision === 'confirm' ? 'confirmed' : 'rejected' }
-      } else set = { start_level: START_LEVELS[body.startLevel], requested_level: null, level_status: body.startLevel === 'ranked' ? 'confirmed' : null }
+      if (!(await startLevelOpen(trx, playerId))) throw conflict('player.start_level_locked')
+      const set = { start_level: START_LEVELS[body.startLevel], level_by_club: true }
       await trx.updateTable('players').set({ ...set, updated_at: new Date() }).where('id', '=', playerId).execute()
-      const action = 'decision' in body ? `level_${body.decision}` : 'start_level_corrected'
-      await audit({ actorUserId: user.id, clubId, entity: 'player', entityId: playerId, action, before: { startLevel: p.start_level, levelStatus: p.level_status }, after: set }, trx)
-      return { startLevel: set.start_level, levelStatus: set.level_status }
+      await syncStartRating(trx, playerId)
+      await audit({ actorUserId: user.id, clubId, entity: 'player', entityId: playerId, action: 'start_level_corrected', before: { startLevel: p.start_level, byClub: p.level_by_club }, after: set }, trx)
+      return { startLevel: set.start_level }
     })
     res.json(result)
   }),
@@ -228,6 +225,7 @@ export async function mergePlayers(trx: Transaction<Database>, sourceId: number,
   await trx.updateTable('rating_events').set({ player_id: targetId }).where('player_id', '=', sourceId).execute()
   await trx.updateTable('rating_events').set({ opponent_id: targetId }).where('opponent_id', '=', sourceId).execute()
   await trx.updateTable('rating_snapshots').set({ player_id: targetId }).where('player_id', '=', sourceId).execute()
+  await trx.updateTable('rating_adjustments').set({ player_id: targetId }).where('player_id', '=', sourceId).execute()
   const rttf = await trx.selectFrom('rttf_profiles').select('id').where('player_id', '=', targetId).executeTakeFirst()
   if (!rttf) await trx.updateTable('rttf_profiles').set({ player_id: targetId }).where('player_id', '=', sourceId).execute()
   await trx.deleteFrom('players').where('id', '=', sourceId).execute()

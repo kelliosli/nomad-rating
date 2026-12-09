@@ -231,11 +231,6 @@ export function EventView({ d, reload, admin }: { d: TournamentDetail; reload: (
                           </td>
                           <td className="num">
                             {p.rating ?? p.startLevel}
-                            {p.calibrating && (
-                              <span className="chip chip--warn" style={{ marginLeft: 6 }}>
-                                {t.t.calibrating}
-                              </span>
-                            )}
                           </td>
                           <td>
                             <div className="row" style={{ gap: 4 }}>

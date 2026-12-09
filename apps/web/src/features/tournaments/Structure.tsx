@@ -12,7 +12,6 @@ import type {
   StructureFormat,
 } from '../../api/types.ts'
 import { t } from '../../i18n/index.ts'
-import { CalibTag } from '../rating/widgets.tsx'
 
 /** Organiser tools on the draw (conduct screen only): swap two players, set group places by hand. */
 export type StaffTools = {
@@ -256,7 +255,6 @@ function GroupMatrix({
                   <td className="gm__no">{i + 1}</td>
                   <th scope="row" className="gm__name">
                     <Link to={`/players/${p.playerId}`}>{p.name}</Link>
-                    <CalibTag e={p} />
                     <PickButton entryId={p.entryId} lock={locks?.[p.entryId]} staff={staff} />
                   </th>
                   {players.map((c) => cell(p, c))}
@@ -382,7 +380,6 @@ function Side({
                   side === 'home' ? m.homeSource : m.awaySource,
                   side === 'home' ? m.homeWaitsGroup : m.awayWaitsGroup,
                 )}
-        <CalibTag e={entry} />
         {entry && fromSeed && <PickButton entryId={entry.entryId} lock={locks?.[entry.entryId]} staff={staff} />}
       </span>
       <b>{score ?? ''}</b>

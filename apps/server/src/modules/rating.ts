@@ -3,8 +3,8 @@
 
 import { Router } from 'express'
 import { z } from 'zod'
-import { emptyCalibration, gameWinner, isRatedResult, preliminaryDelta, rateTournament } from '@nomad/engine'
-import type { PlayerRatingState, RatedMatch } from '@nomad/engine'
+import { gameWinner, isRatedResult, preliminaryDelta, rateTournament } from '@nomad/engine'
+import type { Entrant, RatedMatch } from '@nomad/engine'
 import { audit } from '../audit.ts'
 import { clubAccess, requireUser } from '../auth/access.ts'
 import { db, json } from '../db/index.ts'
@@ -12,18 +12,26 @@ import { badRequest, conflict, forbidden, handler, notFound } from '../http/erro
 import { intParam, parseBody, parseQuery } from '../http/validate.ts'
 import { notify } from '../notify/index.ts'
 import { recalcStatus, requestRecalc } from '../rating/recalc.ts'
-import { eloParams } from '../rating/service.ts'
+import { entrantsAt, levelRatings, ratingParams } from '../rating/service.ts'
 import { playerName } from './players.ts'
 
 export const ratingRouter = Router()
 
-const CORRECTION_HOURS = 72
 const FINISHED_T = ['finished', 'finished_early'] as const
 
 ratingRouter.get(
   '/status',
   handler(async (_req, res) => {
     res.json(await recalcStatus())
+  }),
+)
+
+/** Numbers of the rules (spec 8) for the RTTF page, level lists, the K calculator and the profile. */
+ratingRouter.get(
+  '/rules',
+  handler(async (_req, res) => {
+    const [params, levels] = await Promise.all([ratingParams(db), levelRatings(db)])
+    res.json({ params, levels })
   }),
 )
 
@@ -55,7 +63,7 @@ ratingRouter.post(
     if (!m) throw notFound('match.not_found')
     if (!(FINISHED_T as readonly string[]).includes(m.status) || !m.finished_at) throw conflict('rating.tournament_not_finished')
     if (m.home_entry_id == null || m.away_entry_id == null) throw conflict('match.players_unknown')
-    const withinWindow = Date.now() - m.finished_at.getTime() <= CORRECTION_HOURS * 3600_000
+    const withinWindow = Date.now() - m.finished_at.getTime() <= (await ratingParams(db)).correctionHours * 3600_000
     const admin = user.platformRole === 'admin'
     if (!admin) {
       if (!(await canFixClub(user.id, m.club_id))) throw forbidden('club.right_missing')
@@ -92,7 +100,7 @@ ratingRouter.post(
         trx,
       )
     })
-    await requestRecalc(m.tournament_id)
+    await requestRecalc({ reason: `match ${id} corrected`, actorUserId: user.id })
     res.json({ ok: true, recalculating: true })
   }),
 )
@@ -201,34 +209,20 @@ ratingRouter.patch(
   }),
 )
 
-/** Preliminary rating change of every player in a running tournament («+12»), from frozen ratings at start. */
+/** Preliminary change of every player in a running tournament («Предварительно +N»): ratings and K at its start. */
 async function preliminary(tournamentId: number): Promise<Map<number, number>> {
-  const entries = await db
-    .selectFrom('entries as e')
-    .innerJoin('players as p', 'p.id', 'e.player_id')
-    .leftJoin('player_ratings as r', (j) => j.onRef('r.player_id', '=', 'e.player_id').on('r.kind', '=', 'singles'))
-    .select(['e.id', 'e.player_id', 'e.rating_at_start', 'p.start_level', 'r.rated_matches', 'r.source', 'r.calibration', 'r.rating'])
-    .where('e.tournament_id', '=', tournamentId)
-    .where('e.status', 'in', ['checked_in', 'playing', 'completed', 'withdrew'])
-    .execute()
+  const t = await db.selectFrom('tournaments').select(['is_rated', 'starts_at', 'type']).where('id', '=', tournamentId).executeTakeFirstOrThrow()
+  if (t.type !== 'singles') return new Map()
+  const entries = await db.selectFrom('entries').select(['id', 'player_id']).where('tournament_id', '=', tournamentId).where('status', 'in', ['checked_in', 'playing', 'completed', 'withdrew']).execute()
   const playerOf = new Map(entries.map((e) => [e.id, e.player_id]))
-  const states = new Map<string, PlayerRatingState>()
-  for (const e of entries) {
-    states.set(String(e.player_id), {
-      rating: e.rating_at_start ?? e.rating,
-      source: e.source ?? null,
-      ratedMatches: e.rated_matches ?? 0,
-      startLevel: e.start_level,
-      calibration: { ...emptyCalibration(), ...(e.calibration ?? {}) },
-    })
-  }
+  const byPlayer = await entrantsAt(db, 'singles', entries.map((e) => e.player_id), t.starts_at)
+  const entrants = new Map<string, Entrant>([...byPlayer].map(([id, e]) => [String(id), e]))
   const matches = await db
     .selectFrom('matches')
-    .select(['id', 'home_entry_id', 'away_entry_id', 'winner_entry_id', 'is_rated', 'result_type', 'games'])
+    .select(['id', 'home_entry_id', 'away_entry_id', 'winner_entry_id', 'is_rated', 'result_type'])
     .where('tournament_id', '=', tournamentId)
     .where('status', 'in', ['finished', 'retired', 'walkover'])
     .execute()
-  const t = await db.selectFrom('tournaments').select(['is_rated', 'rating_coefficient']).where('id', '=', tournamentId).executeTakeFirstOrThrow()
   const list: RatedMatch[] = matches
     .filter((m) => m.home_entry_id && m.away_entry_id && playerOf.has(m.home_entry_id) && playerOf.has(m.away_entry_id))
     .map((m) => ({
@@ -236,10 +230,9 @@ async function preliminary(tournamentId: number): Promise<Map<number, number>> {
       a: String(playerOf.get(m.home_entry_id!)),
       b: String(playerOf.get(m.away_entry_id!)),
       winner: m.winner_entry_id === m.home_entry_id ? 'a' : 'b',
-      rated: t.is_rated && m.is_rated && isRatedResult(m.result_type, m.games),
+      rated: t.is_rated && m.is_rated && isRatedResult(m.result_type),
     }))
-  const params = await db.transaction().execute((trx) => eloParams(trx))
-  const results = rateTournament(states, list, { params, coefficient: Number(t.rating_coefficient) })
+  const results = rateTournament(entrants, list, await ratingParams(db))
   return new Map(entries.map((e) => [e.player_id, preliminaryDelta(results, String(e.player_id))]))
 }
 

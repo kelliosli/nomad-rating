@@ -11,6 +11,8 @@ import { audit } from '../audit.ts'
 import { requirePlatformAdmin, requireUser } from '../auth/access.ts'
 import { badRequest, conflict, forbidden, handler, notFound } from '../http/errors.ts'
 import { intParam, pageQuery, parseBody, parseQuery } from '../http/validate.ts'
+import { requestRecalc } from '../rating/recalc.ts'
+import { ratingParams } from '../rating/service.ts'
 import { rankRttf, rttfSearchName } from './rttf-match.ts'
 import { headerIndex, readTable, tableUpload } from './tabular.ts'
 
@@ -25,7 +27,7 @@ async function searchRttf(q: string, birthYear: number | null, limit: number) {
     .leftJoin('players as p', 'p.id', 'r.player_id')
     .select(['r.id', 'r.rttf_id', 'r.full_name', 'r.search_name', 'r.birth_year', 'r.city', 'r.rating', 'r.player_id', 'p.first_name', 'p.last_name'])
   for (const w of words) query = query.where('r.search_name', 'like', `%${w}%`)
-  const rows = await query.limit(300).execute()
+  const [rows, params] = await Promise.all([query.limit(300).execute(), ratingParams(db)])
   return rankRttf(q, birthYear, rows)
     .slice(0, limit)
     .map((r) => ({
@@ -35,7 +37,7 @@ async function searchRttf(q: string, birthYear: number | null, limit: number) {
       birthYear: r.birth_year,
       city: r.city,
       rating: r.rating,
-      transferred: rttfToElo(r.rating),
+      transferred: rttfToElo(r.rating, params),
       claimedBy: r.player_id ? { id: r.player_id, name: `${r.last_name} ${r.first_name}` } : null,
     }))
 }
@@ -48,18 +50,23 @@ rttfRouter.get(
   }),
 )
 
-/** Sets the transferred rating: round(2·RTTF + 700), min 100, source `rttf` (K = 40 for 5 matches in the engine). */
+/**
+ * Sets the transferred rating round(a · RTTF + b) with a, b from the settings and no upper cap (spec 5.6); the official
+ * match counter is untouched, so the novice bonus applies as to anyone new on Nomad. Returns whether the player
+ * already had rated matches (then the history is replayed with the transfer at its point).
+ */
 async function applyClaim(trx: Transaction<Database>, profileId: number, playerId: number, actorUserId: number) {
   const profile = await trx.selectFrom('rttf_profiles').select(['rating']).where('id', '=', profileId).executeTakeFirstOrThrow()
-  const rating = rttfToElo(profile.rating)
+  const rating = rttfToElo(profile.rating, await ratingParams(trx))
   await trx.updateTable('rttf_profiles').set({ player_id: playerId }).where('id', '=', profileId).execute()
+  const row = await trx.selectFrom('player_ratings').select(['rated_matches', 'max_rating']).where('player_id', '=', playerId).where('kind', '=', 'singles').executeTakeFirst()
   await trx
     .insertInto('player_ratings')
-    .values({ player_id: playerId, kind: 'singles', rating, source: 'rttf', rated_matches: 0, max_rating: rating, calibration: json({ tournaments: 0 }) })
-    .onConflict((oc) => oc.columns(['player_id', 'kind']).doUpdateSet({ rating, source: 'rttf', rated_matches: 0, max_rating: rating, updated_at: new Date() }))
+    .values({ player_id: playerId, kind: 'singles', rating, source: 'rttf', max_rating: rating })
+    .onConflict((oc) => oc.columns(['player_id', 'kind']).doUpdateSet({ rating, source: 'rttf', calibration: '{}', max_rating: Math.max(rating, row?.max_rating ?? 0), updated_at: new Date() }))
     .execute()
   await audit({ actorUserId, entity: 'player', entityId: playerId, action: 'rttf_transfer', after: { profileId, rttf: profile.rating, rating } }, trx)
-  return rating
+  return { rating, hadMatches: (row?.rated_matches ?? 0) > 0 }
 }
 
 rttfRouter.post(
@@ -83,8 +90,8 @@ rttfRouter.post(
         if (!open) await trx.insertInto('rttf_claims').values({ kind: 'claim', rttf_profile_id: profileId, player_id: playerId, status: 'conflict', reason }).execute()
         return { status: 'conflict' as const, reason }
       }
-      const newRating = await applyClaim(trx, profileId, playerId, user.id)
-      await trx.insertInto('rttf_claims').values({ kind: 'claim', rttf_profile_id: profileId, player_id: playerId, status: 'approved' }).execute()
+      const { rating: newRating } = await applyClaim(trx, profileId, playerId, user.id)
+      await trx.insertInto('rttf_claims').values({ kind: 'claim', rttf_profile_id: profileId, player_id: playerId, status: 'approved', resolved_at: new Date() }).execute()
       return { status: 'approved' as const, rating: newRating }
     })
     res.json(result)
@@ -125,7 +132,7 @@ rttfRouter.get(
 // --- Admin -------------------------------------------------------------------------
 
 const ALIASES = {
-  rttfId: ['id', 'rttfid', 'rttf', 'номер'],
+  rttfId: ['id', 'rttfid', 'rttf', 'playerid', 'номер'],
   fullName: ['фио', 'имя', 'name', 'fullname', 'игрок'],
   birthYear: ['годрождения', 'год', 'birthyear', 'year'],
   city: ['город', 'city'],
@@ -154,7 +161,7 @@ adminRttfRouter.post(
           errors.push({ row: i + 2, error: 'import.row_invalid' })
           continue
         }
-        const values = { full_name: fullName, search_name: rttfSearchName(fullName), birth_year: birthYear, city: get('city'), rating: Math.round(rating), updated_at: new Date() }
+        const values = { full_name: fullName, search_name: rttfSearchName(fullName), birth_year: birthYear, city: get('city').replace(/^г\.\s*/, ''), rating: Math.round(rating), updated_at: new Date() }
         const rttfId = get('rttfId') || null
         const existing = rttfId
           ? await trx.selectFrom('rttf_profiles').select('id').where('rttf_id', '=', rttfId).executeTakeFirst()
@@ -179,13 +186,14 @@ adminRttfRouter.get(
     requirePlatformAdmin(req)
     const q = parseQuery(z.object({ q: z.string().trim().max(100).default(''), birthYear: z.coerce.number().int().optional(), ...pageQuery }), req)
     if (q.q.length >= 2) return res.json({ total: null, items: await searchRttf(q.q, q.birthYear ?? null, q.limit) })
-    const [items, total] = await Promise.all([
+    const [items, total, params] = await Promise.all([
       db.selectFrom('rttf_profiles').selectAll().orderBy('rating', 'desc').limit(q.limit).offset(q.offset).execute(),
       db.selectFrom('rttf_profiles').select((eb) => eb.fn.countAll<number>().as('n')).executeTakeFirstOrThrow(),
+      ratingParams(db),
     ])
     res.json({
       total: Number(total.n),
-      items: items.map((r) => ({ id: r.id, rttfId: r.rttf_id, fullName: r.full_name, birthYear: r.birth_year, city: r.city, rating: r.rating, transferred: rttfToElo(r.rating), claimedBy: r.player_id ? { id: r.player_id, name: '' } : null })),
+      items: items.map((r) => ({ id: r.id, rttfId: r.rttf_id, fullName: r.full_name, birthYear: r.birth_year, city: r.city, rating: r.rating, transferred: rttfToElo(r.rating, params), claimedBy: r.player_id ? { id: r.player_id, name: '' } : null })),
     })
   }),
 )
@@ -277,6 +285,8 @@ adminRttfRouter.post(
     const admin = requirePlatformAdmin(req)
     const id = intParam(req, 'id')
     const { action, reason } = parseBody(z.object({ action: z.enum(['approve', 'reject']), reason: z.string().max(500).default('') }), req)
+    // Spec 5.6.1: a transfer for a player who already has rated matches is done by the admin with a reason.
+    let replay = false
     await db.transaction().execute(async (trx) => {
       const claim = await trx.selectFrom('rttf_claims').selectAll().where('id', '=', id).forUpdate().executeTakeFirst()
       if (!claim || !['conflict', 'pending'].includes(claim.status)) throw notFound('rttf.claim_not_found')
@@ -293,7 +303,8 @@ adminRttfRouter.post(
           ).id
         }
         await trx.updateTable('rttf_profiles').set({ player_id: null }).where('player_id', '=', claim.player_id).execute()
-        await applyClaim(trx, profileId!, claim.player_id, admin.id)
+        replay = (await applyClaim(trx, profileId!, claim.player_id, admin.id)).hadMatches
+        if (replay && reason.trim().length < 3) throw badRequest('rttf.reason_required')
       }
       await trx
         .updateTable('rttf_claims')
@@ -302,6 +313,7 @@ adminRttfRouter.post(
         .execute()
       await audit({ actorUserId: admin.id, entity: 'rttf_claim', entityId: id, action, reason }, trx)
     })
+    if (replay) await requestRecalc({ reason: `RTTF transfer after rated matches (claim ${id})`, actorUserId: admin.id })
     res.json({ ok: true })
   }),
 )

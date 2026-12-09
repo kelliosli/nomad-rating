@@ -1,13 +1,11 @@
 // Stage 3 dev data: chronological rating replay, inbox notifications, subscriptions and an open dispute.
 
-import { sql } from 'kysely'
 import { db, json } from '../db/index.ts'
-import { recalculateFrom } from '../rating/service.ts'
+import { recalculateAll } from '../rating/service.ts'
 
 export async function seedStage3(log: (s: string) => void): Promise<void> {
   // The seed closes tournaments in creation order, not by finish time; replay puts history in canonical order.
-  const first = await db.selectFrom('tournaments').select('id').where('status', 'in', ['finished', 'finished_early']).orderBy(sql`coalesce(finished_at, starts_at)`).orderBy('id').executeTakeFirst()
-  if (first) await db.transaction().execute((trx) => recalculateFrom(trx, first.id))
+  await db.transaction().execute((trx) => recalculateAll(trx))
 
   const player = await db
     .selectFrom('users as u')

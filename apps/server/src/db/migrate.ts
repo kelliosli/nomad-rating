@@ -21,6 +21,7 @@ import * as m0430 from './migrations/0430_profile_claim_disputes.ts'
 import * as m0440 from './migrations/0440_club_contact_phone.ts'
 import * as m0450 from './migrations/0450_tournament_categories.ts'
 import * as m0460 from './migrations/0460_profile_rank_min_players.ts'
+import * as m0470 from './migrations/0470_rating_rules.ts'
 
 // Migrations are listed explicitly (works the same from sources and from a bundle).
 const migrations: Record<string, Migration> = {
@@ -44,6 +45,7 @@ const migrations: Record<string, Migration> = {
   '0440_club_contact_phone': m0440,
   '0450_tournament_categories': m0450,
   '0460_profile_rank_min_players': m0460,
+  '0470_rating_rules': m0470,
 }
 
 const provider: MigrationProvider = { getMigrations: async () => migrations }

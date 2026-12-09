@@ -1,29 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { emptyCalibration } from './elo.ts'
-import type { PlayerRatingState } from './elo.ts'
-import { doublesStart, rateDoublesTournament } from './doubles.ts'
 import { MEETING_SCHEMES, meetingGames, meetingScore, validateLineup, validateScheme } from './team-meeting.ts'
 import { applyMovements, applyPlayoffs, defaultTourPoints, distributeByRating, divisionByRating, mergeSmallDivisions, overallPlaces, playoffPairs, seasonStandings } from './leagues.ts'
-
-const st = (rating: number | null, ratedMatches = 100): PlayerRatingState => ({ rating, source: rating == null ? null : 'calibration', ratedMatches, startLevel: 1000, calibration: emptyCalibration() })
-
-describe('doubles elo', () => {
-  it('uses pair averages and each player own K', () => {
-    const states = new Map([['a', st(1500)], ['b', st(1300, 0)], ['c', st(1400)], ['d', st(1400)]])
-    const r = rateDoublesTournament(states, [{ id: '1', a: ['a', 'b'], b: ['c', 'd'], winner: 'a', rated: true }])
-    // equal pair averages → E = 0.5; a has K 24, b provisional K 40
-    expect(r.get('a')!.delta).toBe(12)
-    expect(r.get('b')!.delta).toBe(20)
-    expect(r.get('c')!.delta).toBe(-12)
-  })
-  it('starts from singles and calibrates newcomers against rated pairs', () => {
-    expect(doublesStart(st(1600), 1000).rating).toBe(1600)
-    const states = new Map([['n', { ...st(null), calibration: { ...emptyCalibration(), tournaments: 2 } }], ['p', st(1200)], ['c', st(1400)], ['d', st(1600)]])
-    const r = rateDoublesTournament(states, [{ id: '1', a: ['n', 'p'], b: ['c', 'd'], winner: 'a', rated: true }])
-    expect(r.get('n')!.calibrated?.rating).toBe(1600) // best win 1500 + 100
-    expect(r.get('c')!.delta).toBe(0) // opponent pair not fully rated
-  })
-})
 
 describe('team meeting', () => {
   it('stops at first to N and skips the rest', () => {

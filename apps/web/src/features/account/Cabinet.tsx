@@ -64,7 +64,7 @@ export function Cabinet() {
         </h1>
         <p>
           {me.player.last_name} {me.player.first_name} · {me.player.city} · {t.p.rating.toLowerCase()}{' '}
-          <b style={{ color: 'var(--holo)' }}>{me.player.rating ?? `— (${t.t.calibrating})`}</b>
+          <b style={{ color: 'var(--holo)' }}>{me.player.rating ?? '—'}</b>
         </p>
         <div className="row">
           <Link className="button button--sm" to={`/players/${me.player.id}`}>

@@ -1,135 +1,132 @@
 import { describe, expect, it } from 'vitest'
-import { calibratedRating, emptyCalibration, expectedScore, isRatedResult, kFactor, rateTournament, rttfToElo } from './elo.ts'
-import type { PlayerRatingState, RatedMatch } from './elo.ts'
+import { DEFAULT_RATING, finishTournament, initialState, isRatedResult, kFactor, rateTournament, rttfToElo, startTournament } from './elo.ts'
+import type { Entrant, RatedMatch, RatingState } from './elo.ts'
+import { rateDoublesTournament } from './doubles.ts'
 
-const rated = (rating: number, ratedMatches = 100): PlayerRatingState => ({
-  rating,
-  source: 'calibration',
-  ratedMatches,
-  startLevel: 1000,
-  calibration: emptyCalibration(),
-})
-const calibrating = (tournaments = 0): PlayerRatingState => ({
-  rating: null,
-  source: null,
-  ratedMatches: 0,
-  startLevel: 1000,
-  calibration: { ...emptyCalibration(), tournaments },
-})
-const m = (id: string, a: string, b: string, winner: 'a' | 'b'): RatedMatch => ({ id, a, b, winner, rated: true })
+const AT = new Date('2026-12-10T10:00:00Z')
+const YEAR = 2026
 
-describe('Elo (spec 5 examples)', () => {
-  it('E for 1200 vs 1000 ≈ 0.76', () => {
-    expect(expectedScore(1200, 1000)).toBeCloseTo(0.76, 2)
+const state = (rating: number, officialMatches = 100, extra: Partial<RatingState> = {}): RatingState => ({ ...initialState(rating), officialMatches, lastEventAt: '2026-11-01T10:00:00Z', ...extra })
+
+/** Plays one tournament of `self` against fixed opponents (K 24 adults with experience) and returns the outcome. */
+function play(self: RatingState, age: number, opponents: [number, 0 | 1][], at = AT) {
+  const start = startTournament(self, at, YEAR - age)
+  const entrants = new Map<string, Entrant>([['me', start.entrant]])
+  const matches: RatedMatch[] = opponents.map(([rating, score], i) => {
+    entrants.set(`o${i}`, startTournament(state(rating), at, 1980).entrant)
+    return { id: String(i), a: 'me', b: `o${i}`, winner: score ? 'a' : 'b', rated: true }
   })
+  const results = rateTournament(entrants, matches)
+  return { k: start.entrant.k, ...finishTournament(start.state, results.get('me'), at), results }
+}
 
-  it('favourite wins: +6 / −6; outsider wins: −18 / +18 with K = 24', () => {
-    const states = new Map([
-      ['A', rated(1200)],
-      ['B', rated(1000)],
-    ])
-    const fav = rateTournament(states, [m('1', 'A', 'B', 'a')])
-    expect([fav.get('A')!.delta, fav.get('B')!.delta]).toEqual([6, -6])
-    const upset = rateTournament(states, [m('1', 'A', 'B', 'b')])
-    expect([upset.get('A')!.delta, upset.get('B')!.delta]).toEqual([-18, 18])
+describe('rating examples (spec 12)', () => {
+  it('1: adult with experience', () => {
+    const r = play(state(1600), 25, [[1650, 1], [1550, 1], [1700, 0]])
+    expect(r.k).toBe(24)
+    expect(r.delta).toBe(15)
+    expect(r.state.rating).toBe(1615)
   })
-
-  it('equal players: ±12', () => {
-    const r = rateTournament(new Map([['A', rated(1000)], ['B', rated(1000)]]), [m('1', 'A', 'B', 'a')])
-    expect([r.get('A')!.delta, r.get('B')!.delta]).toEqual([12, -12])
+  it('2: teenager novice', () => {
+    const r = play(state(1200, 12), 15, [[1300, 1], [1250, 1], [1150, 1], [1400, 0]])
+    expect(r.k).toBe(40)
+    expect(r.state.rating).toBe(1256)
   })
-
-  it('B just calibrated (K = 40) beats A (K = 24): −18 / +30', () => {
-    const r = rateTournament(new Map([['A', rated(1200)], ['B', rated(1000, 0)]]), [m('1', 'A', 'B', 'b')])
-    expect([r.get('A')!.delta, r.get('B')!.delta]).toEqual([-18, 30])
+  it('3: RTTF transfer', () => {
+    const r = play(initialState(rttfToElo(600)), 30, [[1600, 0], [1500, 0]])
+    expect(r.k).toBe(32)
+    expect(r.delta).toBe(-34)
+    expect(r.state.rating).toBe(1536)
   })
-
-  it('K tiers: 40 provisional, 24 standard, 16 from 1800, RTTF 40 for 5 matches', () => {
-    expect(kFactor({ rating: 1000, source: 'calibration', ratedMatches: 14 })).toBe(40)
-    expect(kFactor({ rating: 1000, source: 'calibration', ratedMatches: 15 })).toBe(24)
-    expect(kFactor({ rating: 1850, source: 'calibration', ratedMatches: 50 })).toBe(16)
-    expect(kFactor({ rating: 1400, source: 'rttf', ratedMatches: 4 })).toBe(40)
-    expect(kFactor({ rating: 1400, source: 'rttf', ratedMatches: 5 })).toBe(24)
+  it('4: return after a year', () => {
+    const r = play(state(1800, 80, { lastEventAt: '2025-11-01T10:00:00Z' }), 40, [[1900, 1]])
+    expect(r.k).toBe(28)
+    expect(r.state.rating).toBe(1818)
+    expect(r.state.returnLeft).toBe(14)
   })
-
-  it('ratings are frozen: the order of matches does not change the result', () => {
-    const states = new Map([['A', rated(1300)], ['B', rated(1250)], ['C', rated(1100)]])
-    const list = [m('1', 'A', 'B', 'b'), m('2', 'B', 'C', 'a'), m('3', 'C', 'A', 'a')]
-    const one = rateTournament(states, list)
-    const two = rateTournament(states, [...list].reverse())
-    for (const id of ['A', 'B', 'C']) expect(one.get(id)!.delta).toBe(two.get(id)!.delta)
+  it('5: novice with a chosen level', () => {
+    expect(play(initialState(1200), 30, [[1300, 1], [1100, 1], [1250, 1]]).state.rating).toBe(1250)
   })
-
-  it('walkovers are not rated and the floor is 100', () => {
-    const r = rateTournament(new Map([['A', rated(105)], ['B', rated(110)]]), [
-      { ...m('1', 'A', 'B', 'b'), rated: false },
-      m('2', 'A', 'B', 'b'),
-    ])
-    expect(r.get('A')!.after.rating).toBe(100)
-    expect(r.get('A')!.events).toHaveLength(1)
+  it('6: doubles with per-partner K', () => {
+    const e = (rating: number, k: number): Entrant => ({ rating, k, parts: { base: k, youth: 0, junior: 0, novice: 0, comeback: 0 }, calibrating: false })
+    const entrants = new Map([['a', e(1500, 32)], ['b', e(1700, 24)], ['c', e(1650, 24)], ['d', e(1750, 24)]])
+    const r = rateDoublesTournament(entrants, [{ id: '1', a: ['a', 'b'], b: ['c', 'd'], winner: 'a', rated: true }])
+    expect(finishTournament(initialState(1500), r.get('a'), AT).delta).toBe(20)
+    expect(finishTournament(initialState(1700), r.get('b'), AT).delta).toBe(15)
   })
-})
-
-describe('calibration', () => {
-  it('spec example: best win 1180, worst loss 1110 → 1145', () => {
-    expect(calibratedRating({ bestWin: 1180, worstLoss: 1110 })).toBe(1145)
-    expect(calibratedRating({ bestWin: 1180, worstLoss: null })).toBe(1280)
-    expect(calibratedRating({ bestWin: null, worstLoss: 1110 })).toBe(1010)
+  it('7: young «Сильный разрядник (2000)»', () => {
+    const r = play(initialState(2000), 19, [[2100, 1], [1900, 0], [2000, 1]])
+    expect(r.k).toBe(36)
+    expect(r.state.rating).toBe(2018)
   })
-
-  it('a calibrating player gets a rating after the third tournament; opponents are not affected', () => {
-    const states = new Map<string, PlayerRatingState>([
-      ['N', calibrating(2)],
-      ['X', rated(990)],
-      ['Y', rated(1180)],
-      ['Z', rated(1110)],
-      ['W', rated(1320)],
-    ])
-    const r = rateTournament(states, [m('1', 'N', 'X', 'a'), m('2', 'N', 'Y', 'a'), m('3', 'N', 'Z', 'b'), m('4', 'N', 'W', 'b')])
-    expect(r.get('N')!.after.rating).toBe(1145)
-    expect(r.get('N')!.calibrated).toMatchObject({ bestWin: 1180, worstLoss: 1110 })
-    expect(r.get('Y')!.delta).toBe(0)
-  })
-
-  it('is extended when no rated opponent was met', () => {
-    const r = rateTournament(new Map([['N', calibrating(2)], ['M', calibrating(0)]]), [m('1', 'N', 'M', 'a')])
-    expect(r.get('N')!.after.rating).toBeNull()
-    expect(r.get('N')!.after.calibration.tournaments).toBe(3)
+  it('8 and 9: legacy calibration — opponents change against the level, the result comes after the third tournament', () => {
+    let cal: RatingState = { ...initialState(1200), rating: null, calibration: { level: 1200, tournaments: 0, bestWin: null, worstLoss: null } }
+    const games: [number, 0 | 1][][] = [[[1500, 0]], [[1500, 1], [1600, 0]], [[1700, 1], [1400, 0]]]
+    games.forEach((list, i) => {
+      const start = startTournament(cal, AT, 1990)
+      const entrants = new Map<string, Entrant>([['cal', start.entrant]])
+      const matches: RatedMatch[] = list.map(([rating, score], j) => {
+        entrants.set(`o${j}`, startTournament(state(rating), AT, 1980).entrant)
+        return { id: String(j), a: 'cal', b: `o${j}`, winner: score ? 'a' : 'b', rated: true }
+      })
+      const results = rateTournament(entrants, matches)
+      if (i === 0) expect(finishTournament(state(1500), results.get('o0'), AT).state.rating).toBe(1504)
+      const done = finishTournament(start.state, results.get('cal'), AT)
+      expect(done.delta).toBe(0)
+      expect(done.calibrated).toBe(i === 2 ? 1550 : null)
+      cal = done.state
+    })
+    expect(cal.rating).toBe(1550)
+    expect(cal.officialMatches).toBe(5)
   })
 })
 
-describe('RTTF transfer', () => {
-  it('maps 50/150/250/350/450 to 800/1000/1200/1400/1600', () => {
-    expect([50, 150, 250, 350, 450].map((r) => rttfToElo(r))).toEqual([800, 1000, 1200, 1400, 1600])
+describe('RTTF transfer 1.65 · RTTF + 580', () => {
+  it.each([
+    [0, 580],
+    [200, 910],
+    [300, 1075],
+    [450, 1323],
+    [500, 1405],
+    [600, 1570],
+    [700, 1735],
+    [980, 2197],
+    [1100, 2395],
+  ])('%i → %i', (rttf, nomad) => expect(rttfToElo(rttf)).toBe(nomad))
+})
+
+describe('K boundaries', () => {
+  const k = (age: number | null, officialMatches = 50, returnLeft = 0) => kFactor({ age, officialMatches, returnLeft }).k
+  it('age exactly 21 and 16', () => {
+    expect([k(20), k(21), k(15), k(16)]).toEqual([28, 24, 32, 28])
+  })
+  it('19th and 20th match', () => {
+    expect([k(30, 19), k(30, 20)]).toEqual([32, 24])
+  })
+  it('maximum 44', () => {
+    expect(k(14, 0, 3)).toBe(44)
+  })
+  it('break of 364 and 365 days', () => {
+    const at = new Date('2026-12-10T10:00:00Z')
+    expect(startTournament(state(1500, 50, { lastEventAt: '2025-12-11T10:00:00Z' }), at, 1980).entrant.k).toBe(24)
+    expect(startTournament(state(1500, 50, { lastEventAt: '2025-12-10T10:00:00Z' }), at, 1980).entrant.k).toBe(28)
+    expect(startTournament(initialState(1500), at, 1980).state.returnLeft).toBe(0)
+  })
+  it('return remainder 15, 1 and 0', () => {
+    const after = (returnLeft: number, matches: number) => finishTournament(state(1500, 50, { returnLeft }), { events: [], sum: 0, ratedMatches: matches, bestWin: null, worstLoss: null }, AT).state.returnLeft
+    expect([after(15, 1), after(1, 6), after(0, 3)]).toEqual([14, 0, 0])
   })
 })
 
-describe('stage 3 rules', () => {
-  it('tournament coefficient scales the change before rounding', () => {
-    const r = rateTournament(new Map([['A', rated(1000)], ['B', rated(1000)]]), [m('1', 'A', 'B', 'a')], { coefficient: 1.5 })
-    expect(r.get('A')!.delta).toBe(18)
-    expect(r.get('B')!.delta).toBe(-18)
+describe('tournament rules', () => {
+  it('a rating never goes below 100', () => {
+    expect(play(state(110), 40, [[400, 0], [400, 0], [400, 0]]).state.rating).toBe(DEFAULT_RATING.floor)
   })
-
-  it('«new city» bootstrap: calibrating opponents count with their start level', () => {
-    const states = new Map<string, PlayerRatingState>([
-      ['N', calibrating(2)],
-      ['M', { ...calibrating(0), startLevel: 1200 }],
-      ['L', { ...calibrating(0), startLevel: 900 }],
-    ])
-    const list = [m('1', 'N', 'M', 'a'), m('2', 'N', 'L', 'b')]
-    expect(rateTournament(states, list).get('N')!.after.rating).toBeNull()
-    expect(rateTournament(states, list, { bootstrap: true }).get('N')!.after.rating).toBe(1050)
+  it('does not depend on match order and rounds once', () => {
+    const order = (m: [number, 0 | 1][]) => play(state(1600), 25, m).delta
+    expect(order([[1650, 1], [1550, 1], [1700, 0]])).toBe(order([[1700, 0], [1550, 1], [1650, 1]]))
   })
-
-  it('only wins give the fallback +100, only losses −100', () => {
-    expect(calibratedRating({ bestWin: 1200, worstLoss: null })).toBe(1300)
-    expect(calibratedRating({ bestWin: null, worstLoss: 150 })).toBe(100)
-  })
-
-  it('retirement counts only after a completed game', () => {
-    expect(isRatedResult('retired', [])).toBe(false)
-    expect(isRatedResult('retired', [{ home: 11, away: 9 }, { home: 3, away: 1 }])).toBe(true)
-    expect(isRatedResult('walkover', [])).toBe(false)
+  it('walkovers, byes and retirements never count', () => {
+    expect(['normal', null, 'walkover', 'bye', 'retired'].map((t) => isRatedResult(t as 'normal'))).toEqual([true, true, false, false, false])
   })
 })
