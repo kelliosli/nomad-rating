@@ -14,7 +14,7 @@ import { conflict, handler, notFound, unprocessable } from '../http/errors.ts'
 import { intParam, parseBody } from '../http/validate.ts'
 import { notify } from '../notify/index.ts'
 import { bus } from '../realtime/bus.ts'
-import { clubOfTournament, createSchema, createTournament, hallDay, publishTournament } from './tournaments.ts'
+import { clubOfTournament, createSchema, createTournament, FIXED_CONDUCT_SETTINGS, hallDay, publishTournament } from './tournaments.ts'
 
 export const tournamentAdminRouter = Router()
 export const seriesRouter = Router({ mergeParams: true })
@@ -24,7 +24,7 @@ export const updateSchema = z.object(
   Object.fromEntries(
     Object.entries(createSchema.omit({ hallId: true }).shape).map(([k, v]) => [k, (v instanceof z.ZodDefault ? v.unwrap() : v).optional()]),
   ) as unknown as { [K in Exclude<keyof typeof createSchema.shape, 'hallId'>]: z.ZodOptional<z.ZodType<z.infer<typeof createSchema>[K]>> },
-)
+).extend({ discardDraft: z.boolean().optional() })
 
 tournamentAdminRouter.patch(
   '/:id',
@@ -66,7 +66,7 @@ export async function updateTournament(id: number, body: TournamentPatch, actorU
       }
       const max = body.maxParticipants ?? t.max_participants
       if (max < taken) throw conflict('tournament.max_below_taken', { taken })
-      const settings = { ...t.settings, ...body.settings }
+      const settings = { ...t.settings, ...body.settings, ...FIXED_CONDUCT_SETTINGS }
       if (t.type === 'team' && body.settings?.meeting) {
         const schemeErrors = validateScheme(body.settings.meeting)
         if (schemeErrors.length) throw unprocessable('meeting.invalid_scheme', schemeErrors)
@@ -110,6 +110,7 @@ export async function updateTournament(id: number, body: TournamentPatch, actorU
         refund_rules: body.refundRules ? json(body.refundRules) : undefined,
         series_id: body.seriesId,
         format: json(format),
+        ...(body.discardDraft && body.format ? { draft: null, draft_published_at: null } : {}),
         settings: json(settings),
         table_ids: tableIds,
       }

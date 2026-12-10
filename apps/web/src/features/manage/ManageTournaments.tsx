@@ -87,11 +87,10 @@ export function NewTournament() {
           initial={{
             fee: d.fee,
             refundRules: d.refundRules,
-            template: d.template,
             maxParticipants: d.maxParticipants,
             settings: d.settings,
           }}
-          onSaved={(id) => navigate(`../tournaments/${id}`)}
+          onSaved={(id) => navigate(`/manage/tournaments/${id}/conduct`, { state: { openFormat: true } })}
         />
       )}
     </Async>
@@ -215,7 +214,6 @@ function Categories({ d, clubId, onChanged }: { d: TournamentDetail & Tournament
           list={d.categories}
           clubId={clubId}
           hallId={d.hall.id}
-          tables={d.tableIds?.length ?? 1}
           onChanged={onChanged}
         />
       </div>
@@ -226,7 +224,7 @@ function Categories({ d, clubId, onChanged }: { d: TournamentDetail & Tournament
 /** Manager console of one tournament: basics and registration on one tab, the draw on the other. */
 export function ManageTournamentPage() {
   const { id } = useParams()
-  const { club } = useClub()
+  const { club, can } = useClub()
   const navigate = useNavigate()
   const state = useApi<TournamentDetail & TournamentInput>(`/tournaments/${id}`)
   useRoom(`tournament:${id}`, state.reload)
@@ -284,9 +282,9 @@ export function ManageTournamentPage() {
                     {t.m.publish}
                   </button>
                 )}
-                {live && (
-                  <Link className="button button--primary" to="conduct">
-                    {t.conduct.open}
+                {(editable || (live && can('conduct'))) && (
+                  <Link className={d.status === 'draft' ? 'button' : 'button button--primary'} to="conduct">
+                    {d.status === 'draft' || !can('conduct') ? t.wiz.steps.format : t.conduct.open}
                   </Link>
                 )}
                 {d.status !== 'draft' && (

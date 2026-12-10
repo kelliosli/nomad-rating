@@ -15,7 +15,7 @@ test('a small round-robin tournament is run from the conduct screen and rated', 
   const ids = await smashIds(organizer)
   const t = await createPublishedTournament(organizer, ids, { title: `E2E круговой ${Date.now() % 100000}`, maxParticipants: 4, startsInDays: 20 })
   const list = (await json<{ items: { id: number }[] }>(await organizer.get('/api/players?limit=30'))).items.slice(10, 14)
-  for (const p of list) await json(await organizer.post(`/api/tournaments/${t.id}/entries/manual`, { data: { playerId: p.id } }), 201)
+  for (const p of list) await json(await organizer.post(`/api/tournaments/${t.id}/entries/manual`, { data: { playerId: p.id, checkin: true } }), 201)
 
   await loginAs(page.request, 'organizer')
   await page.goto(`/manage/tournaments/${t.id}/conduct`)

@@ -38,8 +38,7 @@ export type ClubDefaults = {
   settings?: {
     checkinWindowMinutes?: number
     avgMatchMinutes?: number
-    scoreEntry?: 'staff' | 'players'
-    sameDayRegistration?: boolean
+    waitlist?: boolean
   }
 }
 
@@ -315,8 +314,6 @@ export function TournamentDefaults() {
                           ...d.settings,
                           checkinWindowMinutes: Number(f.get('checkin')),
                           avgMatchMinutes: Number(f.get('avg')),
-                          scoreEntry: f.get('scoreEntry') === 'players' ? 'players' : 'staff',
-                          sameDayRegistration: f.get('sameDay') === 'on',
                         },
                       },
                     },
@@ -365,17 +362,7 @@ export function TournamentDefaults() {
               <Field label={t.clubreg.defaultAvg}>
                 <input name="avg" type="number" min="5" max="90" defaultValue={d.settings?.avgMatchMinutes ?? 20} />
               </Field>
-              <Field label={t.clubreg.defaultScoreEntry}>
-                <select name="scoreEntry" defaultValue={d.settings?.scoreEntry ?? 'staff'}>
-                  <option value="staff">{t.clubreg.scoreStaff}</option>
-                  <option value="players">{t.clubreg.scorePlayers}</option>
-                </select>
-              </Field>
               <RefundRules value={rules} onChange={setRefund} />
-              <label className="check field--wide">
-                <input name="sameDay" type="checkbox" defaultChecked={d.settings?.sameDayRegistration ?? false} />{' '}
-                {t.clubreg.defaultSameDay}
-              </label>
               <div className="field--wide">{save.notes}</div>
               <button className="button field--wide" disabled={save.busy}>
                 {t.common.save}

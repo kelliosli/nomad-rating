@@ -47,12 +47,15 @@ export const formatTenge = (tiyn: number, locale = intlTag) =>
 
 export const signed = (n: number) => (n > 0 ? `+${n}` : `${n}`)
 
-export function restrictionLabel(r: { ratingMin?: number | null; ratingMax?: number | null; gender?: 'm' | 'f' | null; ageMin?: number | null; ageMax?: number | null }): string | null {
+export function restrictionLabel(r: { ratingMin?: number | null; ratingMax?: number | null; ratingSumMin?: number | null; ratingSumMax?: number | null; gender?: 'm' | 'f' | null; ageMin?: number | null; ageMax?: number | null }): string | null {
   const parts: string[] = []
   if (r.ageMin != null || r.ageMax != null) parts.push(t.cat.age(r.ageMin ?? null, r.ageMax ?? null))
   if (r.ratingMin != null && r.ratingMax != null) parts.push(`${r.ratingMin}–${r.ratingMax}`)
   else if (r.ratingMax != null) parts.push(`${t.common.upTo} ${r.ratingMax}`)
   else if (r.ratingMin != null) parts.push(`${t.common.from} ${r.ratingMin}`)
+  if (r.ratingSumMin != null && r.ratingSumMax != null) parts.push(`${t.wiz.ratingSumShort} ${r.ratingSumMin}–${r.ratingSumMax}`)
+  else if (r.ratingSumMax != null) parts.push(`${t.wiz.ratingSumShort} ${t.common.upTo} ${r.ratingSumMax}`)
+  else if (r.ratingSumMin != null) parts.push(`${t.wiz.ratingSumShort} ${t.common.from} ${r.ratingSumMin}`)
   if (r.gender === 'f') parts.push(t.common.female)
   if (r.gender === 'm') parts.push(t.common.male)
   return parts.length ? parts.join(' · ') : null
