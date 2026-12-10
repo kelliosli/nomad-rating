@@ -1,19 +1,21 @@
 import { useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useLocation, useParams } from 'react-router'
 import { api } from '../../api/client.ts'
 import { useApi, useRoom } from '../../app/hooks.ts'
 import { errorText, t } from '../../i18n/index.ts'
 import { Async, StatusChip } from '../../ui/kit.tsx'
-import { PlayerSearch } from '../manage/ManageLayout.tsx'
+import { PlayerSearch, useClub } from '../manage/ManageLayout.tsx'
 import { useScoreQueue } from './offline.ts'
 import { ScoreEntry } from './ScoreEntry.tsx'
 import type { ConductEntry, ConductMatch, ConductState, HallMatch, HallState } from './types.ts'
 import { HallPanel } from './HallPanel.tsx'
 import { ask as dialog } from '../../ui/dialogs.tsx'
-import type { StructureFormat } from '../../api/types.ts'
+import type { Hall, StructureFormat, TournamentDetail } from '../../api/types.ts'
 import { StageBlock } from '../tournaments/Structure.tsx'
 import { MatchesTab } from './MatchesTab.tsx'
-import { DraftPanel, LateEntry, OpenEarly, setGroupOrder } from './StageTools.tsx'
+import { LateEntry, OpenEarly, setGroupOrder } from './StageTools.tsx'
+import { canEditFormat, TournamentFormatPanel } from './TournamentFormatEditor.tsx'
+import type { Format, FormatTournament } from './TournamentFormatEditor.tsx'
 
 function Seeding({ d, run }: { d: ConductState; run: (path: string, json?: unknown) => Promise<boolean> }) {
   const present = d.entries.filter((e) =>
@@ -237,6 +239,50 @@ function RunningChanges({
 }
 
 export function ConductPage() {
+  const { can } = useClub()
+  const { state } = useLocation()
+  const openFormat = (state as { openFormat?: boolean } | null)?.openFormat === true
+  if (can('conduct')) return <ConductBoard canManageFormat={can('tournaments')} openFormat={openFormat} />
+  if (can('tournaments')) return <FormatOnly openFormat={openFormat} />
+  return <p className="note note--error">{t.m.noRight}</p>
+}
+
+type FormatDetail = TournamentDetail & Pick<FormatTournament, 'tableIds' | 'settings'> & { format: Format }
+
+function FormatOnly({ openFormat }: { openFormat: boolean }) {
+  const { id } = useParams()
+  const state = useApi<FormatDetail>(`/tournaments/${id}`)
+  const hall = useApi<Hall>(state.data ? `/halls/${state.data.hall.id}` : null)
+  return (
+    <Async state={state}>
+      {(d) => (
+        <div className="stack">
+          <Link className="crumb" to={`/manage/tournaments/${d.id}`}>
+            ← {d.title}
+          </Link>
+          {canEditFormat(d.status) ? (
+            <Async state={hall}>
+              {(room) => (
+                <TournamentFormatPanel
+                  key={d.id}
+                  tournament={{ ...d, clubId: d.club.id, hasDraft: Boolean(d.draft) }}
+                  format={d.format}
+                  hallTables={room.tables.filter((table) => table.status === 'active')}
+                  initiallyOpen={openFormat && String(d.id) === id}
+                  onSaved={state.reload}
+                />
+              )}
+            </Async>
+          ) : (
+            <p className="note">{t.errors['tournament.not_editable']}</p>
+          )}
+        </div>
+      )}
+    </Async>
+  )
+}
+
+function ConductBoard({ canManageFormat, openFormat }: { canManageFormat: boolean; openFormat: boolean }) {
   const { id } = useParams()
   const state = useApi<ConductState>(`/tournaments/${id}/conduct`)
   useRoom(`tournament:${id}`, state.reload)
@@ -289,7 +335,9 @@ export function ConductPage() {
           const at = 'tournamentId' in m ? `/tournaments/${m.tournamentId}` : base
           if (who && (await run(`${at}/matches/${m.id}/no-show`, { absent: who }))) hall.reload()
         }
-        const started = !['published', 'registration_closed'].includes(d.tournament.status)
+        const isDraft = d.tournament.status === 'draft'
+        const canSeed = ['published', 'registration_closed'].includes(d.tournament.status)
+        const started = !isDraft && !canSeed
         const stage =
           d.stages.find((s) => s.key === stageKey) ??
           d.stages.find((s) => s.status === 'running') ??
@@ -307,36 +355,38 @@ export function ConductPage() {
                 <h2>{t.conduct.title}</h2>
                 <StatusChip status={d.tournament.status} />
               </div>
-              <div className="row">
-                <Link className="button" to={`/manage/tournaments/${d.tournament.id}/qr`}>
-                  {t.conduct.showQr}
-                </Link>
-                <Link className="button" to={`/t/${d.tournament.slug}/live`} target="_blank">
-                  {t.live.open} ↗
-                </Link>
-                {running && (
-                  <>
-                    <button
-                      className="button button--primary"
-                      onClick={async () =>
-                        (await dialog.confirm(t.conduct.finishConfirm)) &&
-                        void run(`${base}/finish`, undefined, t.conduct.finished)
-                      }
-                    >
-                      {t.conduct.finish}
-                    </button>
-                    <button
-                      className="button button--danger"
-                      onClick={async () => {
-                        const reason = await ask(t.conduct.finishEarlyReason)
-                        if (reason) void run(`${base}/finish-early`, { reason }, t.conduct.finished)
-                      }}
-                    >
-                      {t.conduct.finishEarly}
-                    </button>
-                  </>
-                )}
-              </div>
+              {!isDraft && (
+                <div className="row">
+                  <Link className="button" to={`/manage/tournaments/${d.tournament.id}/qr`}>
+                    {t.conduct.showQr}
+                  </Link>
+                  <Link className="button" to={`/t/${d.tournament.slug}/live`} target="_blank">
+                    {t.live.open} ↗
+                  </Link>
+                  {running && (
+                    <>
+                      <button
+                        className="button button--primary"
+                        onClick={async () =>
+                          (await dialog.confirm(t.conduct.finishConfirm)) &&
+                          void run(`${base}/finish`, undefined, t.conduct.finished)
+                        }
+                      >
+                        {t.conduct.finish}
+                      </button>
+                      <button
+                        className="button button--danger"
+                        onClick={async () => {
+                          const reason = await ask(t.conduct.finishEarlyReason)
+                          if (reason) void run(`${base}/finish-early`, { reason }, t.conduct.finished)
+                        }}
+                      >
+                        {t.conduct.finishEarly}
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
               {pending > 0 && <p className="note note--error">{t.conduct.offline(pending)}</p>}
               {conflicts.map((c) => {
                 const mine = c.body as { setsHome: number; setsAway: number }
@@ -391,8 +441,19 @@ export function ConductPage() {
 
             <div className={side ? `conduct-board${sideOpen ? ' is-open' : ''}` : 'conduct-solo'}>
               <div className="conduct-board__left" key={d.tournament.id}>
-                {!started && <DraftPanel base={base} draft={d.draft} run={run} />}
-                {!started && <Seeding d={d} run={(p, j) => run(p, j)} />}
+                {canManageFormat && canEditFormat(d.tournament.status) && (
+                  <TournamentFormatPanel
+                    tournament={d.tournament}
+                    format={d.format}
+                    hallTables={d.hallTables}
+                    initiallyOpen={openFormat && String(d.tournament.id) === id}
+                    onSaved={() => {
+                      setMessage({ ok: true, text: t.ctor.saved })
+                      state.reload()
+                    }}
+                  />
+                )}
+                {canSeed && <Seeding d={d} run={run} />}
 
                 {started && (
                   <div className="tabs" role="tablist">

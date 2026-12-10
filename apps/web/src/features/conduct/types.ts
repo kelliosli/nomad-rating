@@ -1,4 +1,5 @@
-import type { DraftView, StageView } from '../../api/types.ts'
+import type { StageView } from '../../api/types.ts'
+import type { Format, FormatTournament } from './TournamentFormatEditor.tsx'
 
 export type Side = { entryId: number; playerId: number; name: string; rating: number | null }
 export type CallResponse = { answer: 'delivered' | 'going' | 'cannot'; reason?: string; at: string }
@@ -46,7 +47,7 @@ export type ConductEntry ={ entryId: number; playerId: number; name: string; sta
 
 export type ConductState = {
   telegram?: Record<number, 'sent' | 'failed' | 'none'>
-  tournament: {
+  tournament: FormatTournament & {
     id: number
     slug: string
     title: string
@@ -60,12 +61,11 @@ export type ConductState = {
     underfillAckAt: string | null
     parentId: number | null
   }
-  format: { match: ConductState['tournament']['match'] } & Record<string, unknown>
+  format: Format
   hallTables: { id: number; number: number }[]
   structure: { players: number; groups: number[] | null; bracket: number | null } | null
   busyElsewhere: Record<number, string>
   stages: StageView[]
-  draft: DraftView | null
   canCorrect: boolean
   tables: { id: number; number: number; match: ConductMatch | null }[]
   queue: QueueMatch[]

@@ -1,7 +1,7 @@
 // Development and e2e data. Everything goes through the real services:
 // tournaments are created, published, filled, started, played match by match with simulated results,
 // closed and rated by the same code the product uses; bookings go through createBooking.
-// Only history that cannot be created "in the past" by the API (past bookings) is inserted directly.
+// Historical bookings and check-ins are seeded directly.
 
 import { DEFAULT_BOOKING_SETTINGS, DEFAULT_ELO, emptyCalibration, rttfToElo, seededRandom, simulateMatch } from '@nomad/engine'
 import type { BookingSettings, FormatTemplateId, Rng } from '@nomad/engine'
@@ -14,6 +14,7 @@ import { createBooking } from '../modules/bookings.ts'
 import { createTournament, publishTournament, registerPlayer } from '../modules/tournaments.ts'
 import { finishTournament, playableMatches, recordResult, startTournament } from '../tournaments/structure.ts'
 import { DEV_ACCOUNTS, DEV_PASSWORD } from './accounts.ts'
+import { seedCheckins } from './seed-checkins.ts'
 import { seedStage1 } from './seed-stage1.ts'
 import { seedStage2 } from './seed-stage2.ts'
 import { FEMALE_FIRST, GUEST_NAMES, MALE_FIRST, SURNAMES, surnameFor } from './names.ts'
@@ -494,6 +495,7 @@ export async function seedDevData(): Promise<void> {
       await publishTournament(trx, t.id, plan.club.organizer)
       for (const pid of ids) await registerPlayer(trx, t.id, pid, plan.club.organizer, { byClub: true })
       await trx.updateTable('tournaments').set({ status: 'registration_closed' }).where('id', '=', t.id).execute()
+      await seedCheckins(trx, t.id, startsAt)
       await startTournament(trx, t.id, plan.club.organizer, startsAt)
       await playMatches(trx, t.id, startsAt, plan.club.organizer, plan.club.tableIds)
       const end = await trx.selectFrom('matches').select((eb) => eb.fn.max('finished_at').as('at')).where('tournament_id', '=', t.id).executeTakeFirstOrThrow()
@@ -533,6 +535,7 @@ export async function seedDevData(): Promise<void> {
     const plan: Plan = { club: clubs[2]!, date: today, hour: 0, title: '', size: 16, template: 'gs1', restrictions: {}, fee: 0 }
     for (const pid of await pickParticipants(trx, plan)) await registerPlayer(trx, t.id, pid, clubs[2]!.organizer, { byClub: true })
     await trx.updateTable('tournaments').set({ status: 'registration_closed' }).where('id', '=', t.id).execute()
+    await seedCheckins(trx, t.id, liveStart)
     await startTournament(trx, t.id, clubs[2]!.organizer, liveStart)
     const remaining = await playMatches(trx, t.id, liveStart, clubs[2]!.organizer, clubs[2]!.tableIds, 0.7)
     // Some of the next matches are on the tables right now.

@@ -13,7 +13,7 @@ export type City = {
   bookingClubs?: number
 }
 
-export type Restrictions = { ratingMin?: number | null; ratingMax?: number | null; gender?: 'm' | 'f' | null; ageMin?: number | null; ageMax?: number | null }
+export type Restrictions = { ratingMin?: number | null; ratingMax?: number | null; ratingSumMin?: number | null; ratingSumMax?: number | null; gender?: 'm' | 'f' | null; ageMin?: number | null; ageMax?: number | null }
 
 export type HomeTournament = {
   id: number
@@ -177,7 +177,7 @@ export type TournamentCategory = {
   startsAt: string
   status: string
   type: string
-  restrictions: { ratingMin?: number | null; ratingMax?: number | null; gender?: 'm' | 'f' | null; ageMin?: number | null; ageMax?: number | null }
+  restrictions: Restrictions
   fee: number
   maxParticipants: number
   taken: number

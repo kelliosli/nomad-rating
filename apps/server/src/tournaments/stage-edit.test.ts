@@ -45,6 +45,7 @@ describe.skipIf(!enabled)('draw changes during a tournament (database)', () => {
           title: 'Integration: groups → minus2',
           startsAt: new Date(Date.now() + 86400000).toISOString(),
           maxParticipants: 32,
+          settings: { scoreEntry: 'staff', sameDayRegistration: false, requireCheckin: false },
           format: {
             stages: [
               { id: 'groups', kind: 'groups', name: 'Группы', groupSize: 4, seeding: 'snake' },
@@ -61,6 +62,7 @@ describe.skipIf(!enabled)('draw changes during a tournament (database)', () => {
           },
         })
         const t = await createTournament(trx, hall.club_id, null, input)
+        expect(t.settings).toMatchObject({ scoreEntry: 'players', sameDayRegistration: true, requireCheckin: true })
         await trx.updateTable('tournaments').set({ status: 'registration_closed' }).where('id', '=', t.id).execute()
         await trx
           .insertInto('entries')
@@ -72,6 +74,8 @@ describe.skipIf(!enabled)('draw changes during a tournament (database)', () => {
         expect(draft.groups?.map((g) => g.members.length)).toEqual([4, 4, 4, 4])
         const [a, b] = [draft.groups![0]!.members[1]!, draft.groups![1]!.members[1]!]
         await draftSwap(trx, t.id, a, b, null)
+        await expect(startTournament(trx, t.id, null)).rejects.toMatchObject({ code: 'tournament.too_few_players' })
+        await trx.updateTable('entries').set({ status: 'checked_in' }).where('tournament_id', '=', t.id).execute()
         await startTournament(trx, t.id, null)
         const groups = await trx
           .selectFrom('groups as g')

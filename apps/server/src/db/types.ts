@@ -197,7 +197,8 @@ export type TournamentRestrictions = {
   gender?: 'm' | 'f' | null
   ageMin?: number | null
   ageMax?: number | null
-  /** Pairs: maximum of the pair rating sum; teams: maximum of the top-3 sum (D-9). */
+  /** Pairs: minimum and maximum of the pair rating sum; teams: of the top-3 sum (D-9). */
+  ratingSumMin?: number | null
   ratingSumMax?: number | null
 }
 

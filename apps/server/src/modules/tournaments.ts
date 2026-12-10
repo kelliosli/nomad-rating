@@ -629,7 +629,8 @@ export const createSchema = z.object({
       gender: z.enum(['m', 'f']).nullable().optional(),
       ageMin: z.number().int().nullable().optional(),
       ageMax: z.number().int().nullable().optional(),
-      ratingSumMax: z.number().int().nullable().optional(),
+      ratingSumMin: z.number().int().min(0).nullable().optional(),
+      ratingSumMax: z.number().int().min(0).nullable().optional(),
     })
     .default({}),
   prizes: z.string().max(2000).default(''),
@@ -656,6 +657,9 @@ export const createSchema = z.object({
     })
     .default({}),
 })
+
+// Apply after club defaults and request settings so these rules are always enabled.
+export const FIXED_CONDUCT_SETTINGS = { scoreEntry: 'players', sameDayRegistration: true, requireCheckin: true } as const
 
 const DEFAULT_REFUND: RefundRule[] = [{ hoursBefore: 24, percent: 100 }]
 
@@ -704,7 +708,7 @@ export async function createTournament(trx: Trx, clubId: number, userId: number 
   if (input.settings.restMinutes != null) format.restMinutes = input.settings.restMinutes
   const errors = validateFormat(format)
   if (errors.length) throw unprocessable('format.invalid', errors)
-  const settings = { ...(defaults.settings ?? {}), ...input.settings }
+  const settings = { ...(defaults.settings ?? {}), ...input.settings, ...FIXED_CONDUCT_SETTINGS }
   const type = input.type ?? 'singles'
   if (type === 'team') {
     settings.meeting ??= MEETING_SCHEMES.wc
