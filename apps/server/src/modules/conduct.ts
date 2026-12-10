@@ -18,6 +18,7 @@ import { bus } from '../realtime/bus.ts'
 import { busyElsewhere, entryPlayers, eventTournamentIds, siblingActivity, structurePreview } from '../tournaments/busy.ts'
 import { conductState, hallState, matchList } from '../tournaments/queue.ts'
 import { draftView } from '../tournaments/stage-edit.ts'
+import { confirmAttendance, isPreparing, preparationView, saveSeeding } from '../tournaments/preparation.ts'
 import { correctResult, finishTournament, recordResult, replaceEntryPlayer, rulesOfMatch, withdrawEntry } from '../tournaments/structure.ts'
 import { playerName } from './players.ts'
 import { formatSchema, removeEntryBeforeStart, structure } from './tournaments.ts'
@@ -56,7 +57,7 @@ conductRouter.get(
   handler(async (req, res) => {
     const { t, user } = await staffTournament(req)
     const role = req.user?.platformRole === 'admin' ? null : await db.selectFrom('club_members').select('role').where('club_id', '=', t.club_id).where('user_id', '=', user.id).executeTakeFirst()
-    const notStarted = ['published', 'registration_closed'].includes(t.status)
+    const notStarted = isPreparing(t.status)
     res.json({
       tournament: {
         id: t.id,
@@ -81,11 +82,43 @@ conductRouter.get(
       format: t.format,
       hallTables: await db.selectFrom('hall_tables').select(['id', 'number']).where('hall_id', '=', t.hall_id).where('status', '=', 'active').orderBy('number').execute(),
       structure: notStarted ? await structurePreview(t) : null,
+      preparation: notStarted ? await preparationView(db, t) : null,
       stages: notStarted ? [] : ((await structure(t, { staff: true })) ?? []),
       draft: notStarted ? await draftView(db, t, true) : null,
       canCorrect: !role || role.role === 'organizer',
       busyElsewhere: notStarted || t.status === 'running' ? await busyElsewhere(t.id) : {},
     })
+  }),
+)
+
+conductRouter.post(
+  '/:id/preparation/attendance',
+  handler(async (req, res) => {
+    const { t, user } = await staffTournament(req)
+    const { attendanceRevision } = parseBody(z.object({ attendanceRevision: z.string().length(64) }), req)
+    await db.transaction().execute(async (trx) => {
+      const locked = await trx.selectFrom('tournaments').selectAll().where('id', '=', t.id).forUpdate().executeTakeFirstOrThrow()
+      await confirmAttendance(trx, locked, attendanceRevision, user.id)
+    })
+    bus.publish(`tournament:${t.id}`, 'tournament.updated', { tournamentId: t.id })
+    res.json({ ok: true })
+  }),
+)
+
+conductRouter.post(
+  '/:id/preparation/seeding',
+  handler(async (req, res) => {
+    const { t, user } = await staffTournament(req)
+    const { version, order } = parseBody(z.object({
+      version: z.uuid(),
+      order: z.array(z.number().int().positive()).min(2).max(256),
+    }), req)
+    await db.transaction().execute(async (trx) => {
+      const locked = await trx.selectFrom('tournaments').selectAll().where('id', '=', t.id).forUpdate().executeTakeFirstOrThrow()
+      await saveSeeding(trx, locked, version, order, user.id)
+    })
+    bus.publish(`tournament:${t.id}`, 'tournament.updated', { tournamentId: t.id })
+    res.json({ ok: true })
   }),
 )
 

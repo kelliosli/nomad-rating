@@ -1,174 +1,22 @@
 import { useState } from 'react'
-import { Link, useLocation, useParams } from 'react-router'
-import { api } from '../../api/client.ts'
+import { Link, useParams } from 'react-router'
+import { api, ApiError } from '../../api/client.ts'
 import { useApi, useRoom } from '../../app/hooks.ts'
 import { errorText, t } from '../../i18n/index.ts'
 import { Async, StatusChip } from '../../ui/kit.tsx'
 import { PlayerSearch, useClub } from '../manage/ManageLayout.tsx'
 import { useScoreQueue } from './offline.ts'
 import { ScoreEntry } from './ScoreEntry.tsx'
-import type { ConductEntry, ConductMatch, ConductState, HallMatch, HallState } from './types.ts'
+import type { ConductMatch, ConductState, HallMatch, HallState, PreparationState } from './types.ts'
 import { HallPanel } from './HallPanel.tsx'
 import { ask as dialog } from '../../ui/dialogs.tsx'
 import type { Hall, StructureFormat, TournamentDetail } from '../../api/types.ts'
 import { StageBlock } from '../tournaments/Structure.tsx'
 import { MatchesTab } from './MatchesTab.tsx'
 import { LateEntry, OpenEarly, setGroupOrder } from './StageTools.tsx'
-import { canEditFormat, TournamentFormatPanel } from './TournamentFormatEditor.tsx'
+import { TournamentFormatEditor } from './TournamentFormatEditor.tsx'
+import { TournamentPreparation } from './TournamentPreparation.tsx'
 import type { Format, FormatTournament } from './TournamentFormatEditor.tsx'
-
-function Seeding({ d, run }: { d: ConductState; run: (path: string, json?: unknown) => Promise<boolean> }) {
-  const present = d.entries.filter((e) =>
-    d.tournament.settings.requireCheckin ? e.status === 'checked_in' : ['paid', 'checked_in'].includes(e.status),
-  )
-  const [order, setOrder] = useState<ConductEntry[]>(() => [...present].sort((a, b) => b.rating - a.rating))
-  const move = (i: number, dir: -1 | 1) => {
-    const next = [...order]
-    const j = i + dir
-    if (j < 0 || j >= next.length) return
-    ;[next[i], next[j]] = [next[j]!, next[i]!]
-    setOrder(next)
-  }
-  const s = d.structure
-  const shape = s
-    ? s.groups
-      ? t.conduct.structureGroups(s.players, s.groups.join(' + '))
-      : s.bracket
-        ? t.conduct.structureBracket(s.players, s.bracket)
-        : ''
-    : ''
-  const under =
-    d.entries.filter((e) => ['paid', 'checked_in', 'awaiting_payment'].includes(e.status)).length <
-    d.tournament.minParticipants
-  return (
-    <section className="panel">
-      <div className="panel__head">
-        <h2>{t.conduct.seeding}</h2>
-        <button
-          className="button button--primary"
-          disabled={order.length < 2}
-          onClick={async () =>
-            (await dialog.confirm(`${shape}\n${t.conduct.startConfirm}`)) &&
-            void run(`/tournaments/${d.tournament.id}/start`, { order: order.map((e) => e.entryId) })
-          }
-        >
-          {t.conduct.start} · {order.length}
-        </button>
-      </div>
-      {shape && <p className="small">{shape}</p>}
-      {under && (
-        <div className="note note--error row row--between">
-          <span>
-            {d.tournament.underfillAckAt
-              ? t.conduct.underfillAcked(d.tournament.minParticipants)
-              : t.conduct.underfill(d.tournament.minParticipants)}
-          </span>
-          {!d.tournament.underfillAckAt && (
-            <button
-              className="button button--sm"
-              onClick={() => void run(`/tournaments/${d.tournament.id}/underfill-ack`)}
-            >
-              {t.conduct.underfillAck}
-            </button>
-          )}
-        </div>
-      )}
-      <p className="small muted">{t.conduct.seedingHint}</p>
-      <ol className="seedlist">
-        {order.map((e, i) => (
-          <li key={e.entryId}>
-            <span className="rank">{i + 1}</span>
-            <span>{e.name}</span>
-            <span className="muted mono small">{e.rating}</span>
-            <button className="button button--sm" onClick={() => move(i, -1)} aria-label="up">
-              ↑
-            </button>
-            <button className="button button--sm" onClick={() => move(i, 1)} aria-label="down">
-              ↓
-            </button>
-          </li>
-        ))}
-      </ol>
-      <h3>{t.t.participants}</h3>
-      <div className="stack" style={{ maxWidth: 420 }}>
-        <span className="small muted">{t.conduct.manualAdd}</span>
-        <PlayerSearch
-          onPick={(p) => void run(`/tournaments/${d.tournament.id}/entries/manual`, { playerId: p.id, checkin: true })}
-        />
-      </div>
-      <div className="tablewrap">
-        <table className="table">
-          <tbody>
-            {d.entries.map((e) => (
-              <tr key={e.entryId}>
-                <td>
-                  {e.name}
-                  {e.members && (
-                    <div className="row" style={{ flexWrap: 'wrap', gap: 4 }}>
-                      {e.members.map((m) =>
-                        m.present ? (
-                          <span key={m.playerId} className="chip chip--ok">
-                            {m.name}
-                          </span>
-                        ) : (
-                          <button
-                            key={m.playerId}
-                            className="chip"
-                            title={t.conduct.checkin}
-                            disabled={!['paid', 'checked_in'].includes(e.status)}
-                            onClick={() =>
-                              void run(`/tournaments/${d.tournament.id}/entries/${e.entryId}/checkin`, {
-                                playerId: m.playerId,
-                              })
-                            }
-                          >
-                            {m.name}
-                          </button>
-                        ),
-                      )}
-                    </div>
-                  )}
-                </td>
-                <td className="num mono">{e.rating}</td>
-                <td>
-                  {e.status === 'checked_in' ? (
-                    <span className="chip chip--ok">{t.conduct.checkedIn}</span>
-                  ) : (
-                    <span className="chip">{t.t.entryStatus[e.status] ?? e.status}</span>
-                  )}
-                  {d.busyElsewhere[e.entryId] && (
-                    <span className="chip chip--warn">{t.conduct.busyElsewhere(d.busyElsewhere[e.entryId]!)}</span>
-                  )}
-                </td>
-                <td>
-                  <div className="row" style={{ justifyContent: 'flex-end' }}>
-                    {e.status === 'paid' && (
-                      <button
-                        className="button button--sm"
-                        onClick={() => void run(`/tournaments/${d.tournament.id}/entries/${e.entryId}/checkin`)}
-                      >
-                        {t.conduct.checkin}
-                      </button>
-                    )}
-                    <button
-                      className="button button--sm button--ghost"
-                      onClick={async () =>
-                        (await dialog.confirm(t.m.withdrawConfirm(e.name))) &&
-                        void run(`/tournaments/${d.tournament.id}/entries/${e.entryId}/withdraw`, {})
-                      }
-                    >
-                      {t.m.withdraw}
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </section>
-  )
-}
 
 /** F-7: tables and match rules of unplayed matches while the tournament runs. */
 function RunningChanges({
@@ -240,49 +88,60 @@ function RunningChanges({
 
 export function ConductPage() {
   const { can } = useClub()
-  const { state } = useLocation()
-  const openFormat = (state as { openFormat?: boolean } | null)?.openFormat === true
-  if (can('conduct')) return <ConductBoard canManageFormat={can('tournaments')} openFormat={openFormat} />
-  if (can('tournaments')) return <FormatOnly openFormat={openFormat} />
+  if (can('conduct')) return <ConductBoard canManageFormat={can('tournaments')} />
+  if (can('tournaments')) return <FormatOnly />
   return <p className="note note--error">{t.m.noRight}</p>
 }
 
 type FormatDetail = TournamentDetail & Pick<FormatTournament, 'tableIds' | 'settings'> & { format: Format }
 
-function FormatOnly({ openFormat }: { openFormat: boolean }) {
+function FormatOnly() {
   const { id } = useParams()
   const state = useApi<FormatDetail>(`/tournaments/${id}`)
-  const hall = useApi<Hall>(state.data ? `/halls/${state.data.hall.id}` : null)
+  const prep = useApi<{ preparation: PreparationState | null }>(`/tournaments/${id}/preparation`)
+  const hall = useApi<Hall>(state.data && prep.data?.preparation?.order ? `/halls/${state.data.hall.id}` : null)
+  useRoom(`tournament:${id}`, () => { prep.reload(); state.reload() })
   return (
     <Async state={state}>
       {(d) => (
-        <div className="stack">
+        <section className="panel stack">
           <Link className="crumb" to={`/manage/tournaments/${d.id}`}>
             ← {d.title}
           </Link>
-          {canEditFormat(d.status) ? (
-            <Async state={hall}>
-              {(room) => (
-                <TournamentFormatPanel
-                  key={d.id}
-                  tournament={{ ...d, clubId: d.club.id, hasDraft: Boolean(d.draft) }}
-                  format={d.format}
-                  hallTables={room.tables.filter((table) => table.status === 'active')}
-                  initiallyOpen={openFormat && String(d.id) === id}
-                  onSaved={state.reload}
-                />
-              )}
-            </Async>
-          ) : (
-            <p className="note">{t.errors['tournament.not_editable']}</p>
-          )}
-        </div>
+          <h2>{t.conduct.prepare}</h2>
+          <Async state={prep}>
+            {({ preparation }) => {
+              if (!preparation) return <p className="note">{d.status === 'draft' ? t.conduct.publishFirst : t.errors['tournament.not_editable']}</p>
+              if (!preparation.order || !preparation.version) return <p className="note">{t.conduct.waitForSeeding}</p>
+              const { order, version } = preparation
+              return (
+                <>
+                  {preparation.formatConfirmed && <p className="note note--ok">{t.conduct.waitForStart}</p>}
+                  <Async state={hall}>
+                    {(room) => (
+                      <TournamentFormatEditor
+                        key={version}
+                        tournament={{ ...d, clubId: d.club.id, hasDraft: Boolean(d.draft) }}
+                        initial={d.format}
+                        hallTables={room.tables.filter((table) => table.status === 'active')}
+                        players={order.length}
+                        preparationVersion={version}
+                        onSaved={() => { prep.reload(); state.reload() }}
+                        onPreparationChanged={prep.reload}
+                      />
+                    )}
+                  </Async>
+                </>
+              )
+            }}
+          </Async>
+        </section>
       )}
     </Async>
   )
 }
 
-function ConductBoard({ canManageFormat, openFormat }: { canManageFormat: boolean; openFormat: boolean }) {
+function ConductBoard({ canManageFormat }: { canManageFormat: boolean }) {
   const { id } = useParams()
   const state = useApi<ConductState>(`/tournaments/${id}/conduct`)
   useRoom(`tournament:${id}`, state.reload)
@@ -310,6 +169,7 @@ function ConductBoard({ canManageFormat, openFormat }: { canManageFormat: boolea
       return true
     } catch (e) {
       setMessage({ ok: false, text: errorText(e) })
+      if (e instanceof ApiError && e.code.startsWith('preparation.')) state.reload()
       return false
     }
   }
@@ -336,8 +196,7 @@ function ConductBoard({ canManageFormat, openFormat }: { canManageFormat: boolea
           if (who && (await run(`${at}/matches/${m.id}/no-show`, { absent: who }))) hall.reload()
         }
         const isDraft = d.tournament.status === 'draft'
-        const canSeed = ['published', 'registration_closed'].includes(d.tournament.status)
-        const started = !isDraft && !canSeed
+        const started = ['running', 'finished', 'finished_early'].includes(d.tournament.status)
         const stage =
           d.stages.find((s) => s.key === stageKey) ??
           d.stages.find((s) => s.status === 'running') ??
@@ -352,14 +211,16 @@ function ConductBoard({ canManageFormat, openFormat }: { canManageFormat: boolea
                 ← {d.tournament.title}
               </Link>
               <div className="panel__head">
-                <h2>{t.conduct.title}</h2>
+                <h2>{started ? t.conduct.manageMatches : t.conduct.prepare}</h2>
                 <StatusChip status={d.tournament.status} />
               </div>
               {!isDraft && (
                 <div className="row">
-                  <Link className="button" to={`/manage/tournaments/${d.tournament.id}/qr`}>
-                    {t.conduct.showQr}
-                  </Link>
+                  {(d.preparation || running) && (
+                    <Link className="button" to={`/manage/tournaments/${d.tournament.id}/qr`}>
+                      {t.conduct.showQr}
+                    </Link>
+                  )}
                   <Link className="button" to={`/t/${d.tournament.slug}/live`} target="_blank">
                     {t.live.open} ↗
                   </Link>
@@ -441,19 +302,16 @@ function ConductBoard({ canManageFormat, openFormat }: { canManageFormat: boolea
 
             <div className={side ? `conduct-board${sideOpen ? ' is-open' : ''}` : 'conduct-solo'}>
               <div className="conduct-board__left" key={d.tournament.id}>
-                {canManageFormat && canEditFormat(d.tournament.status) && (
-                  <TournamentFormatPanel
-                    tournament={d.tournament}
-                    format={d.format}
-                    hallTables={d.hallTables}
-                    initiallyOpen={openFormat && String(d.tournament.id) === id}
-                    onSaved={() => {
-                      setMessage({ ok: true, text: t.ctor.saved })
-                      state.reload()
-                    }}
+                {isDraft && <p className="note">{t.conduct.publishFirst}</p>}
+                {d.preparation && (
+                  <TournamentPreparation
+                    data={d}
+                    preparation={d.preparation}
+                    canManageFormat={canManageFormat}
+                    run={run}
+                    reload={state.reload}
                   />
                 )}
-                {canSeed && <Seeding d={d} run={run} />}
 
                 {started && (
                   <div className="tabs" role="tablist">

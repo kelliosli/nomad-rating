@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
-import { api } from '../../api/client.ts'
+import { api, ApiError } from '../../api/client.ts'
 import type { FormatOption, FormatPreview } from '../../api/types.ts'
 import { useApi } from '../../app/hooks.ts'
 import { formatDuration } from '../../i18n/format.ts'
@@ -534,64 +534,24 @@ export type FormatTournament = {
   hasDraft?: boolean
 }
 
-export const canEditFormat = (status: string) => ['draft', 'published', 'registration_closed'].includes(status)
-
-export function TournamentFormatPanel({
-  tournament,
-  format,
-  hallTables,
-  initiallyOpen = false,
-  onSaved,
-}: {
-  tournament: FormatTournament
-  format: Format
-  hallTables: { id: number; number: number }[]
-  initiallyOpen?: boolean
-  onSaved: () => void
-}) {
-  const [editing, setEditing] = useState(initiallyOpen)
-  return (
-    <section className="panel">
-      <div className="panel__head">
-        <h2>{t.wiz.steps.format}</h2>
-        <button
-          type="button"
-          className="button button--sm"
-          aria-expanded={editing}
-          onClick={() => setEditing(!editing)}
-        >
-          {editing ? t.common.close : t.ctor.edit}
-        </button>
-      </div>
-      {editing ? (
-        <TournamentFormatEditor
-          tournament={tournament}
-          initial={format}
-          hallTables={hallTables}
-          onSaved={() => {
-            setEditing(false)
-            onSaved()
-          }}
-        />
-      ) : (
-        <p className="small muted">{format.stages.map((stage) => stage.name).join(' → ')}</p>
-      )}
-    </section>
-  )
-}
-
-function TournamentFormatEditor({
+export function TournamentFormatEditor({
   tournament,
   initial,
   hallTables,
+  players,
+  preparationVersion,
   onSaved,
+  onPreparationChanged,
 }: {
   tournament: FormatTournament
   initial: Format
   hallTables: { id: number; number: number }[]
+  players: number
+  preparationVersion: string
   onSaved: () => void
+  onPreparationChanged: () => void
 }) {
-  const { id, clubId, type, maxParticipants, settings } = tournament
+  const { id, clubId, type, settings } = tournament
   const formats = useApi<FormatOption[]>('/formats')
   const templates = useApi<ClubTemplate[]>(`/clubs/${clubId}/format-templates`)
   const [template, setTemplate] = useState('custom')
@@ -612,7 +572,7 @@ function TournamentFormatEditor({
     ...(custom
       ? { format: { ...custom, match, restMinutes: settings.restMinutes ?? custom.restMinutes } }
       : { template, params: { match, ...paramsBody(template, params), restMinutes: settings.restMinutes } }),
-    players: maxParticipants,
+    players,
     tables: tableIds.length,
     avgMatchMinutes: settings.avgMatchMinutes,
   })
@@ -666,6 +626,7 @@ function TournamentFormatEditor({
         method: 'PATCH',
         json: {
           format: preview.format,
+          preparationVersion,
           tableIds,
           discardDraft: tournament.hasDraft,
           ...(type === 'team' && { settings: { meeting: scheme } }),
@@ -674,6 +635,7 @@ function TournamentFormatEditor({
       onSaved()
     } catch (error) {
       setMessage({ ok: false, text: errorText(error) })
+      if (error instanceof ApiError && error.code.startsWith('preparation.')) onPreparationChanged()
     } finally {
       setBusy(false)
     }
@@ -874,7 +836,7 @@ function TournamentFormatEditor({
           className="button button--primary"
           disabled={busy || !tableIds.length || !preview || Boolean(current?.error) || schemeError}
         >
-          {t.ctor.save}
+          {t.conduct.saveFormat}
         </button>
       </div>
     </form>

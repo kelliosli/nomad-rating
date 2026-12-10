@@ -220,6 +220,15 @@ export type RefundRule = { hoursBefore: number; percent: number }
 /** First stage generated before the start (spec T-8): groups by entry id, or bracket seeds. */
 export type TournamentDraft = { stage: string; groups?: { code: string; members: number[] }[]; seeds?: (number | null)[]; warnings: import('@nomad/engine').StageWarning[]; generatedAt: string; entries: number[] }
 
+export type TournamentPreparation = {
+  version: string
+  attendanceRevision: string
+  presentEntryIds: number[]
+  absentEntryIds: number[]
+  order: number[] | null
+  formatConfirmed: boolean
+}
+
 export interface TournamentsTable {
   rating_coefficient: Generated<number>
   id: Id
@@ -251,6 +260,7 @@ export interface TournamentsTable {
   cancelled_reason: string | null
   checkin_secret: Generated<string>
   copied_from: number | null
+  preparation: ColumnType<TournamentPreparation | null, string | null | undefined, string | null>
   draft: Json<TournamentDraft> | null
   draft_published_at: Timestamp | null
   created_by: number | null
