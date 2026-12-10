@@ -37,6 +37,7 @@ liveRouter.get(
       title: t.title,
       status: t.status,
       startsAt: t.starts_at,
+      groupPoints: t.format.groupPoints,
       tables: state.tables.map((x) => ({ ...x, match: x.match ? strip(x.match) : null })),
       next: state.queue.slice(0, 12).map(strip),
       recent: state.recent.slice(0, 8).map(strip),

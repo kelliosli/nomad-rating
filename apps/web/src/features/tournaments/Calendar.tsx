@@ -75,11 +75,12 @@ function MonthGrid({ rows }: { rows: Card[] }) {
   )
 }
 
-/** One tournament in the list: pills, title, where and seats on the left, fee and the next step on the right. */
+/** One tournament in the list: details and fee on the left, seats and the next step on the right. */
 function TournamentRow({ x, past }: { x: Card; past: boolean }) {
   const live = x.status === 'running'
   const open = x.status === 'published'
   const full = x.taken >= x.maxParticipants
+  const occupied = Math.min(x.taken, x.maxParticipants)
   const limits = restrictionLabel(x.restrictions)
   return (
     <article className={`trow${live ? ' trow--live' : ''}${past ? ' trow--past' : ''}`}>
@@ -96,13 +97,28 @@ function TournamentRow({ x, past }: { x: Card; past: boolean }) {
           {formatTime(x.startsAt)}–{formatTime(x.estimatedEndAt)} · {x.club.name}
           {x.city ? ` · ${x.city}` : ''}
         </p>
-        {!past && <p className="trow__meta">{full && open ? t.t.full : t.t.taken(x.taken, x.maxParticipants)}</p>}
+        <p className="trow__fee">{x.fee ? formatTenge(x.fee) : t.common.free}</p>
       </div>
       <div className="trow__side">
-        <p className="trow__fee">{x.fee ? formatTenge(x.fee) : t.common.free}</p>
+        {!past && (
+          <div
+            className="trow__capacity"
+            role="meter"
+            aria-label={t.t.participants}
+            aria-valuemin={0}
+            aria-valuemax={x.maxParticipants}
+            aria-valuenow={occupied}
+            aria-valuetext={t.t.taken(x.taken, x.maxParticipants)}
+          >
+            <span>{x.taken}/{x.maxParticipants}</span>
+            <div className={`meter${full ? ' meter--full' : ''}`}>
+              <div style={{ width: `${(occupied / x.maxParticipants) * 100}%` }} />
+            </div>
+          </div>
+        )}
         {live ? (
           <Link className="button button--primary button--sm" to={`/t/${x.slug}`}>
-            {t.t.watchLive} →
+            {t.t.watch}
           </Link>
         ) : (
           <Link className={`button button--sm${open && !full ? ' button--primary' : ''}`} to={`/t/${x.slug}`}>
@@ -146,35 +162,27 @@ function cards(rows: Card[], past = false) {
   )
 }
 
-/** «Все» (the default): running and upcoming; finished ones fold out above the «now» line on demand. */
-function AllView({ rows }: { rows: Card[] }) {
-  const [showPast, setShowPast] = useState(false)
+/** The default view shows running and upcoming tournaments, with a shortcut to finished tournaments. */
+function AllView({ rows, onShowFinished }: { rows: Card[]; onShowFinished: () => void }) {
+  const hasFinished = rows.some((x) => x.status === 'finished' || x.status === 'finished_early')
   const past = new Set(['finished', 'finished_early', 'cancelled'])
-  const finished = rows.filter((x) => past.has(x.status))
   const live = rows.filter((x) => x.status === 'running')
   const upcoming = rows.filter((x) => !past.has(x.status) && x.status !== 'running')
   if (!rows.length) return <p className="empty">{t.t.empty}</p>
   return (
     <>
-      {finished.length > 0 && (
+      {hasFinished && (
         <div>
-          <button className="button button--sm" aria-expanded={showPast} onClick={() => setShowPast(!showPast)}>
-            {showPast ? t.t.hidePast : t.t.showPast(finished.length)}
+          <button type="button" className="button button--sm" onClick={onShowFinished}>
+            {t.t.showPast}
           </button>
         </div>
-      )}
-      {showPast && finished.length > 0 && (
-        <section className="stack">
-          <h2 className="muted">{t.t.finished}</h2>
-          {cards(finished.slice().reverse(), true)}
-        </section>
       )}
       <div className="row row--between">
         <h2>
           <span className="dot" style={{ display: 'inline-block', marginRight: 8, color: 'var(--accent)' }} />
           {t.t.nowLine}
         </h2>
-        {showPast && <span className="small muted">{t.t.allHint}</span>}
       </div>
       {live.length > 0 && cards(live)}
       {upcoming.length > 0 && (
@@ -197,8 +205,10 @@ export function Calendar() {
   const [view, setView] = useState<'list' | 'month'>('list')
   const query = new URLSearchParams({ when })
   if (where) query.set('city', where)
-  if (fitsMe) query.set('fitsMe', 'true')
-  if (hasSpots) query.set('hasSpots', 'true')
+  if (when !== 'finished') {
+    if (fitsMe) query.set('fitsMe', 'true')
+    if (hasSpots) query.set('hasSpots', 'true')
+  }
   if (when === 'all') {
     // Day-aligned bounds: a timestamp that moves every render would make the URL — and the request — loop.
     const today = Math.floor(Date.now() / DAY) * DAY
@@ -276,7 +286,7 @@ export function Calendar() {
           view === 'month' ? (
             <MonthGrid rows={rows} />
           ) : when === 'all' ? (
-            <AllView rows={rows} />
+            <AllView rows={rows} onShowFinished={() => setWhen('finished')} />
           ) : rows.length ? (
             cards(rows, when === 'finished')
           ) : (
