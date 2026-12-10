@@ -989,6 +989,7 @@ export const en: Messages = {
     final: 'Final to',
     moveUp: 'Move up',
     off: 'Turn off',
+    groupSettings: 'Group settings',
     groupPoints: 'Group match points',
     groupPointsFor: { win: 'Win', loss: 'Loss', walkover: 'No-show' } as Record<string, string>,
     pointsToWin: 'Points per game',

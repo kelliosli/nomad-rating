@@ -26,7 +26,6 @@ type Stage = StageMatch &
         name: string
         groupSize: number
         seeding: 'snake' | 'even' | 'rating' | 'random' | 'manual'
-        separateClubs?: boolean
       }
     | { id: string; kind: 'round_robin'; name: string }
     | { id: string; kind: 'single_elim'; name: string; thirdPlace: 'match' | 'shared' }
@@ -58,7 +57,7 @@ const TIEBREAKS = ['h2h_points', 'h2h_sets_ratio', 'h2h_points_ratio', 'rating',
 function newStage(kind: (typeof KINDS)[number], index: number): Stage {
   const id = `s${index + 1}`
   const name = t.ctor.kind[kind]!
-  if (kind === 'groups') return { id, kind, name, groupSize: 4, seeding: 'snake', separateClubs: true }
+  if (kind === 'groups') return { id, kind, name, groupSize: 4, seeding: 'snake' }
   if (kind === 'single_elim') return { id, kind, name, thirdPlace: 'match' }
   if (kind === 'mixed') return { id, kind, name, lowerRounds: 2 }
   return { id, kind, name }
@@ -241,14 +240,6 @@ function FormatBuilder({ format, onChange }: { format: Format; onChange: (f: For
                     </option>
                   ))}
                 </select>
-                <label className="check">
-                  <input
-                    type="checkbox"
-                    checked={s.separateClubs !== false}
-                    onChange={(e) => setStage(i, { separateClubs: e.target.checked })}
-                  />{' '}
-                  {t.ctor.separateClubs}
-                </label>
               </div>
             )}
             {s.kind === 'single_elim' && (
@@ -404,65 +395,72 @@ function FormatBuilder({ format, onChange }: { format: Format; onChange: (f: For
           </button>
         ))}
       </div>
-      <h3>{t.ctor.groupPoints}</h3>
-      <div className="row">
-        {(['win', 'loss', 'walkover'] as const).map((k) => (
-          <label className="small" key={k}>
-            {t.ctor.groupPointsFor[k]}{' '}
-            <input
-              type="number"
-              min={0}
-              max={10}
-              value={gp[k]}
-              onChange={(e) => set({ groupPoints: { ...gp, [k]: Number(e.target.value) } })}
-            />
-          </label>
-        ))}
-      </div>
-      <h3>{t.ctor.tiebreaks}</h3>
-      <ol className="small">
-        {format.tiebreaks.map((tb, i) => (
-          <li key={tb}>
-            {t.ctor.tiebreak[tb]}{' '}
-            {i > 0 && (
-              <button
-                type="button"
-                className="button button--sm"
-                onClick={() =>
-                  set({
-                    tiebreaks: format.tiebreaks.map((x, k) =>
-                      k === i - 1 ? tb : k === i ? format.tiebreaks[i - 1]! : x,
-                    ),
-                  })
-                }
-              >
-                {t.ctor.up}
-              </button>
-            )}{' '}
-            {format.tiebreaks.length > 1 && (
-              <button
-                type="button"
-                className="button button--sm"
-                onClick={() => set({ tiebreaks: format.tiebreaks.filter((x) => x !== tb) })}
-              >
-                {t.ctor.off}
-              </button>
-            )}
-          </li>
-        ))}
-      </ol>
-      <div className="row">
-        {TIEBREAKS.filter((x) => !format.tiebreaks.includes(x)).map((x) => (
-          <button
-            key={x}
-            type="button"
-            className="button button--sm"
-            onClick={() => set({ tiebreaks: [...format.tiebreaks, x] })}
-          >
-            + {t.ctor.tiebreak[x]}
-          </button>
-        ))}
-      </div>
+      {format.stages.some((s) => s.kind === 'groups') && (
+        <details className="ctor__group-settings">
+          <summary>{t.ctor.groupSettings}</summary>
+          <div className="stack">
+            <h3>{t.ctor.groupPoints}</h3>
+            <div className="row">
+              {(['win', 'loss', 'walkover'] as const).map((k) => (
+                <label className="small" key={k}>
+                  {t.ctor.groupPointsFor[k]}{' '}
+                  <input
+                    type="number"
+                    min={0}
+                    max={10}
+                    value={gp[k]}
+                    onChange={(e) => set({ groupPoints: { ...gp, [k]: Number(e.target.value) } })}
+                  />
+                </label>
+              ))}
+            </div>
+            <h3>{t.ctor.tiebreaks}</h3>
+            <ol className="small">
+              {format.tiebreaks.map((tb, i) => (
+                <li key={tb}>
+                  {t.ctor.tiebreak[tb]}{' '}
+                  {i > 0 && (
+                    <button
+                      type="button"
+                      className="button button--sm"
+                      onClick={() =>
+                        set({
+                          tiebreaks: format.tiebreaks.map((x, k) =>
+                            k === i - 1 ? tb : k === i ? format.tiebreaks[i - 1]! : x,
+                          ),
+                        })
+                      }
+                    >
+                      {t.ctor.up}
+                    </button>
+                  )}{' '}
+                  {format.tiebreaks.length > 1 && (
+                    <button
+                      type="button"
+                      className="button button--sm"
+                      onClick={() => set({ tiebreaks: format.tiebreaks.filter((x) => x !== tb) })}
+                    >
+                      {t.ctor.off}
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ol>
+            <div className="row">
+              {TIEBREAKS.filter((x) => !format.tiebreaks.includes(x)).map((x) => (
+                <button
+                  key={x}
+                  type="button"
+                  className="button button--sm"
+                  onClick={() => set({ tiebreaks: [...format.tiebreaks, x] })}
+                >
+                  + {t.ctor.tiebreak[x]}
+                </button>
+              ))}
+            </div>
+          </div>
+        </details>
+      )}
     </div>
   )
 }

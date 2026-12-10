@@ -221,6 +221,95 @@ function Categories({ d, clubId, onChanged }: { d: TournamentDetail & Tournament
   )
 }
 
+/** Registration is scoped to the selected category, including manual entries and withdrawals. */
+function RegistrationPanel({ d, run, onChanged }: {
+  d: TournamentDetail
+  run: (path: string, json?: unknown, ok?: string) => Promise<void>
+  onChanged: () => void
+}) {
+  const [selectedId, setSelectedId] = useState(d.id)
+  const [creating, setCreating] = useState(false)
+  const selectedState = useApi<TournamentDetail>(selectedId === d.id ? null : `/tournaments/${selectedId}`)
+  useRoom(selectedId === d.id ? null : `tournament:${selectedId}`, () => {
+    selectedState.reload()
+    onChanged()
+  })
+  const selected = selectedId === d.id ? d : selectedState.data?.id === selectedId ? selectedState.data : null
+  const runForSelected = async (path: string, json?: unknown, ok?: string) => {
+    await run(path, json, ok)
+    if (selectedId !== d.id) selectedState.reload()
+  }
+  return (
+    <>
+      <section className="panel">
+        <div className="panel__head">
+          <h2>{t.m.registration}{selected ? ` · ${selected.participants.length}` : ''}</h2>
+        </div>
+        {d.categories.length > 1 && (
+          <div className="tabs" role="tablist" aria-label={t.cat.title}>
+            {d.categories.map((category) => (
+              <button
+                key={category.id}
+                type="button"
+                role="tab"
+                aria-selected={selectedId === category.id}
+                aria-controls="registration-category-panel"
+                onClick={() => {
+                  setSelectedId(category.id)
+                  setCreating(false)
+                }}
+              >
+                {category.name || (category.isMain ? t.cat.main : d.title)}
+                <span className="count">{category.taken}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        <div id="registration-category-panel" role="tabpanel" className="stack">
+          {selected ? (
+            <>
+              {(selected.status === 'published' || selected.status === 'registration_closed') && (
+                <div className="stack" style={{ maxWidth: 520 }}>
+                  <div className="row row--between">
+                    <h3>{t.m.addManually}</h3>
+                    <button className="button button--sm" onClick={() => setCreating(true)}>
+                      + {t.m.createAndAdd}
+                    </button>
+                  </div>
+                  <PlayerSearch
+                    key={selected.id}
+                    onPick={(p) => void runForSelected(`/tournaments/${selected.id}/entries/manual`, { playerId: p.id })}
+                  />
+                </div>
+              )}
+              {creating && (
+                <NewPlayer
+                  onClose={() => setCreating(false)}
+                  onCreated={(code, id) => {
+                    setCreating(false)
+                    void runForSelected(`/tournaments/${selected.id}/entries/manual`, { playerId: id }, t.m.claimCode(code))
+                  }}
+                />
+              )}
+              <Entries key={selected.id} d={selected} run={runForSelected} />
+            </>
+          ) : selectedState.error ? (
+            <div className="note note--error row row--between">
+              <span>{errorText(selectedState.error)}</span>
+              <button className="button button--sm" onClick={selectedState.reload}>{t.common.retry}</button>
+            </div>
+          ) : (
+            <div className="skeleton" aria-label={t.common.loading} />
+          )}
+        </div>
+      </section>
+      {selected?.status !== 'draft' && selected && (
+        <RegistrationQr url={selected.shareUrl ?? `${location.origin}/t/${selected.slug}`} />
+      )}
+    </>
+  )
+}
+
 /** Manager console of one tournament: basics and registration on one tab, the draw on the other. */
 export function ManageTournamentPage() {
   const { id } = useParams()
@@ -230,7 +319,6 @@ export function ManageTournamentPage() {
   useRoom(`tournament:${id}`, state.reload)
   const [tab, setTab] = useState<'info' | 'tournament'>('info')
   const [editing, setEditing] = useState(false)
-  const [creating, setCreating] = useState(false)
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null)
 
   const run = async (path: string, json?: unknown, ok?: string) => {
@@ -297,20 +385,6 @@ export function ManageTournamentPage() {
                     {t.m.scoreboard}
                   </Link>
                 )}
-                <Link className="button" to="/manage/audit">
-                  {t.m.auditLog}
-                </Link>
-                <span className="spacer" />
-                <button
-                  className="button"
-                  onClick={() =>
-                    void api<{ id: number }>(`/tournaments/${d.id}/copy`, { method: 'POST', json: {} })
-                      .then((c) => navigate(`/manage/tournaments/${c.id}`))
-                      .catch((e: unknown) => setMessage({ ok: false, text: errorText(e) }))
-                  }
-                >
-                  {t.ctor.copy}
-                </button>
                 {editable && (
                   <button
                     className="button button--danger"
@@ -386,38 +460,7 @@ export function ManageTournamentPage() {
                 )}
                 {!d.parentId && !editing && <Categories d={d} clubId={club.id} onChanged={state.reload} />}
 
-                <section className="panel">
-                  <div className="panel__head">
-                    <h2>
-                      {t.m.registration} · {d.participants.length}
-                    </h2>
-                  </div>
-                  {(d.status === 'published' || d.status === 'registration_closed') && (
-                    <div className="stack" style={{ maxWidth: 520 }}>
-                      <div className="row row--between">
-                        <h3>{t.m.addManually}</h3>
-                        <button className="button button--sm" onClick={() => setCreating(true)}>
-                          + {t.m.createAndAdd}
-                        </button>
-                      </div>
-                      <PlayerSearch
-                        onPick={(p) => void run(`/tournaments/${d.id}/entries/manual`, { playerId: p.id })}
-                      />
-                    </div>
-                  )}
-                  {creating && (
-                    <NewPlayer
-                      onClose={() => setCreating(false)}
-                      onCreated={(code, id) => {
-                        setCreating(false)
-                        void run(`/tournaments/${d.id}/entries/manual`, { playerId: id }, t.m.claimCode(code))
-                      }}
-                    />
-                  )}
-                  <Entries d={d} run={run} />
-                </section>
-
-                {d.status !== 'draft' && <RegistrationQr url={d.shareUrl ?? `${location.origin}/t/${d.slug}`} />}
+                <RegistrationPanel key={d.id} d={d} run={run} onChanged={state.reload} />
               </div>
             ) : (
               <div className="tabpanel">
