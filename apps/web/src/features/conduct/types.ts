@@ -45,17 +45,6 @@ export type HallState = {
 
 export type ConductEntry ={ entryId: number; playerId: number; name: string; status: string; seed: number | null; checkedInAt: string | null; members: { playerId: number; name: string; present: boolean }[] | null; rating: number }
 
-export type PreparationState = {
-  attendanceRevision: string
-  version: string | null
-  presentEntryIds: number[]
-  absentEntryIds: number[]
-  attendanceConfirmed: boolean
-  attendanceChanged: boolean
-  order: number[] | null
-  formatConfirmed: boolean
-}
-
 export type ConductState = {
   telegram?: Record<number, 'sent' | 'failed' | 'none'>
   tournament: FormatTournament & {

@@ -492,3 +492,4 @@ export async function recalculateAll(trx: Trx): Promise<ReplayResult> {
   result.players = ctx.states.singles.size
   return result
 }
+
