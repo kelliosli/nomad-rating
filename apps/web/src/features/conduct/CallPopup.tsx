@@ -32,7 +32,9 @@ export function CallPopup() {
   const load = useCallback(() => {
     if (!me.player) return
     api<MyCall[]>('/my/calls')
-      .then(setCalls)
+      .then((result) => {
+        if (Array.isArray(result)) setCalls(result)
+      })
       .catch(() => {})
   }, [me.player])
 
