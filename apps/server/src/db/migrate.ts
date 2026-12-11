@@ -22,6 +22,7 @@ import * as m0440 from './migrations/0440_club_contact_phone.ts'
 import * as m0450 from './migrations/0450_tournament_categories.ts'
 import * as m0460 from './migrations/0460_profile_rank_min_players.ts'
 import * as m0470 from './migrations/0470_rating_rules.ts'
+import * as m0480 from './migrations/0480_tournament_preparation.ts'
 
 // Migrations are listed explicitly (works the same from sources and from a bundle).
 const migrations: Record<string, Migration> = {
