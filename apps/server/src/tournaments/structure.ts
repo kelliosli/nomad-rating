@@ -66,11 +66,13 @@ export async function startTournament(
   tournamentId: number,
   actorUserId: number | null,
   now = new Date(),
-  options: { order?: number[] } = {},
+  options: { order?: number[]; useConfirmedSeeding?: boolean } = {},
 ): Promise<void> {
   const t = await loadTournament(trx, tournamentId)
   assertTransition('tournament', tournamentStatus, t.status, 'running')
-  const present = t.settings.requireCheckin ? (['checked_in'] as const) : (['paid', 'checked_in'] as const)
+  const present = t.settings.requireCheckin || options.useConfirmedSeeding
+    ? (['checked_in'] as const)
+    : (['paid', 'checked_in'] as const)
   const entries = await trx
     .selectFrom('entries as e')
     .innerJoin('players as p', 'p.id', 'e.player_id')
@@ -114,7 +116,7 @@ export async function startTournament(
       .execute()
   }
   // A draft made before the start (T-8) gives the layout; otherwise the stage is built from the seeding.
-  const layout = layoutFromDraft(t.draft, seeded.map((e) => String(e.id)))
+  const layout = options.useConfirmedSeeding ? undefined : layoutFromDraft(t.draft, seeded.map((e) => String(e.id)))
   await buildStage(
     trx,
     tournamentId,

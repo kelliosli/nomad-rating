@@ -225,19 +225,37 @@ export async function repeatTeam(trx: Trx, teamId: number, actor: { userId: numb
 export async function syncTeamEntries(trx: Trx, teamId: number, actorUserId: number | null) {
   const team = await loadTeam(trx, teamId)
   const members = await activeMembers(trx, teamId)
-  for (const e of await openEntries(trx, teamId)) {
+  const entries = (await openEntries(trx, teamId)).sort((a, b) => a.tournament_id - b.tournament_id)
+  for (const e of entries) {
     if (!['published', 'registration_closed'].includes(e.t_status)) continue
-    await trx.updateTable('entries').set({ roster: members, updated_at: new Date() }).where('id', '=', e.id).execute()
-    if (e.status === 'assembling' && members.length >= team.min_size) await confirmTeamEntry(trx, e.id, actorUserId)
+    const tournament = await trx.selectFrom('tournaments').select('status')
+      .where('id', '=', e.tournament_id).forUpdate().executeTakeFirstOrThrow()
+    if (!['published', 'registration_closed'].includes(tournament.status)) continue
+    const entry = await trx.selectFrom('entries').select(['status', 'checked_in_players'])
+      .where('id', '=', e.id).executeTakeFirstOrThrow()
+    if (!ENTRY_ACTIVE.includes(entry.status)) continue
+    const present = entry.checked_in_players.filter((id) => members.includes(id))
+    const lostCheckIn = entry.status === 'checked_in' && present.length < team.min_size
+    await trx.updateTable('entries').set({
+      roster: members,
+      checked_in_players: present,
+      ...(lostCheckIn ? { status: 'paid', checked_in_at: null } : {}),
+      updated_at: new Date(),
+    }).where('id', '=', e.id).execute()
+    if (entry.status === 'assembling' && members.length >= team.min_size) await confirmTeamEntry(trx, e.id, actorUserId)
   }
 }
 
-/** D-9: every member passes the tournament restrictions; pairs/teams also respect the rating-sum cap. */
+/** D-9: every member passes the tournament restrictions; pairs/teams also respect the rating-sum range. */
 export async function teamEligibility(trx: Trx, t: Tournament, kind: 'pair' | 'team', roster: number[]): Promise<string[]> {
   const errors = new Set<string>()
   for (const p of roster) for (const e of await eligibility(trx, t, p)) errors.add(`${e}:${p}`)
-  const cap = (t.restrictions as TournamentRestrictions).ratingSumMax
-  if (cap != null && (await teamSeedRating(trx, kind, roster)) > cap) errors.add('entry.rating_sum_too_high')
+  const { ratingSumMin, ratingSumMax } = t.restrictions as TournamentRestrictions
+  if (ratingSumMin != null || ratingSumMax != null) {
+    const sum = await teamSeedRating(trx, kind, roster)
+    if (ratingSumMin != null && sum < ratingSumMin) errors.add('entry.rating_sum_too_low')
+    if (ratingSumMax != null && sum > ratingSumMax) errors.add('entry.rating_sum_too_high')
+  }
   return [...errors]
 }
 

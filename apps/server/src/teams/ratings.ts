@@ -1,8 +1,7 @@
-import type { Transaction } from '../db/index.ts'
-import type { Database } from '../db/types.ts'
+import type { Db } from '../db/index.ts'
 
 /** D-10 seeding: a pair by the sum of doubles ratings (singles / start level as fallback), a team by its top-3 singles sum. */
-export async function teamSeedRating(trx: Transaction<Database>, kind: 'pair' | 'team', roster: readonly number[]): Promise<number> {
+export async function teamSeedRating(trx: Db, kind: 'pair' | 'team', roster: readonly number[]): Promise<number> {
   if (!roster.length) return 0
   const rows = await trx
     .selectFrom('players as p')

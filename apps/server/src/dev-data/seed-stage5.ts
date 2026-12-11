@@ -1,6 +1,7 @@
 // Stage 5 dev data through the real services: pairs and a finished doubles tournament, teams and a finished
 // team tournament (line-ups, meeting games), a 3-division league with two applied tours and a planned one.
 
+import { seedCheckins } from './seed-checkins.ts'
 import { MEETING_SCHEMES, seededRandom, simulateMatch } from '@nomad/engine'
 import type { Rng } from '@nomad/engine'
 import { addDays, zonedToUtc } from '@nomad/shared'
@@ -101,6 +102,7 @@ export async function seedStage5(log: (s: string) => void): Promise<void> {
     await publishTournament(trx, t.id, organizer)
     for (const id of teams) await registerTeam(trx, t.id, id, { userId: organizer, playerId: null }, { byClub: true })
     await trx.updateTable('tournaments').set({ status: 'registration_closed' }).where('id', '=', t.id).execute()
+    await seedCheckins(trx, t.id, startsAt)
     await startTournament(trx, t.id, organizer, startsAt)
     await playAll(trx, t.id, organizer, startsAt, rng)
   })
@@ -119,6 +121,7 @@ export async function seedStage5(log: (s: string) => void): Promise<void> {
     await publishTournament(trx, t.id, organizer)
     for (const id of teams) await registerTeam(trx, t.id, id, { userId: organizer, playerId: null }, { byClub: true })
     await trx.updateTable('tournaments').set({ status: 'registration_closed' }).where('id', '=', t.id).execute()
+    await seedCheckins(trx, t.id, startsAt)
     await startTournament(trx, t.id, organizer, startsAt)
     await playAll(trx, t.id, organizer, startsAt, rng)
     if (me) {
@@ -146,6 +149,7 @@ export async function seedStage5(log: (s: string) => void): Promise<void> {
       const { tour, tournaments } = await createTour(trx, season.id, organizer, { startsAt: startsAt.toISOString(), hallId: hall.id })
       for (const x of tournaments) {
         await trx.updateTable('tournaments').set({ status: 'registration_closed' }).where('id', '=', x.id).execute()
+        await seedCheckins(trx, x.id, startsAt)
         await startTournament(trx, x.id, organizer, startsAt)
         await playAll(trx, x.id, organizer, startsAt, rng)
       }

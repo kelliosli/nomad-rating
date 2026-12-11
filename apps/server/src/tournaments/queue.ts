@@ -6,6 +6,7 @@ import { db } from '../db/index.ts'
 import type { CallResponses, Tournament } from '../db/types.ts'
 import { playerName } from '../modules/players.ts'
 import { entryPlayers, siblingActivity } from './busy.ts'
+import { teamSeedRating } from '../teams/ratings.ts'
 
 export type MatchSide = { entryId: number; playerId: number; userId: number | null; name: string; rating: number | null; startLevel: number }
 
@@ -14,8 +15,9 @@ async function context(t: Tournament) {
   const entries = await db
     .selectFrom('entries as e')
     .innerJoin('players as p', 'p.id', 'e.player_id')
+    .leftJoin('teams as tm', 'tm.id', 'e.team_id')
     .leftJoin('player_ratings as r', (j) => j.onRef('r.player_id', '=', 'p.id').on('r.kind', '=', 'singles'))
-    .select(['e.id', 'e.status', 'e.seed', 'e.checked_in_at', 'e.rating_at_start', 'e.roster', 'e.checked_in_players', 'p.id as player_id', 'p.user_id', 'p.first_name', 'p.last_name', 'p.start_level', 'r.rating'])
+    .select(['e.id', 'e.status', 'e.seed', 'e.checked_in_at', 'e.rating_at_start', 'e.roster', 'e.checked_in_players', 'p.id as player_id', 'p.user_id', 'p.first_name', 'p.last_name', 'p.start_level', 'r.rating', 'tm.name as team_name'])
     .where('e.tournament_id', '=', t.id)
     .execute()
   const memberIds = [...new Set(entries.flatMap((e) => e.roster ?? []))]
@@ -60,6 +62,20 @@ async function context(t: Tournament) {
 
 export async function conductState(t: Tournament) {
   const { tables, entries, memberName, matches, tableNumber, view } = await context(t)
+  const seats = await Promise.all(entries.map(async (entry) => ({
+    entryId: entry.id,
+    playerId: entry.player_id,
+    name: entry.team_name ?? playerName(entry),
+    status: entry.status,
+    seed: entry.seed,
+    checkedInAt: entry.checked_in_at,
+    members: entry.roster?.length ? entry.roster.map((id) => ({
+      playerId: id, name: memberName.get(id) ?? '', present: entry.checked_in_players.includes(id),
+    })) : null,
+    rating: entry.rating_at_start ?? (t.type !== 'singles' && entry.status === 'checked_in'
+      ? await teamSeedRating(db, t.type === 'doubles' ? 'pair' : 'team', entry.roster ?? [])
+      : entry.rating ?? entry.start_level),
+  })))
   const active = matches.filter((m) => m.status === 'called' || m.status === 'playing')
   const busy = new Set(active.flatMap((m) => [m.home_entry_id!, m.away_entry_id!]))
   const usedTables = new Set(active.map((m) => m.table_id))

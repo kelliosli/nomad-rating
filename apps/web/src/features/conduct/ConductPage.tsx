@@ -1,172 +1,22 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
-import { api } from '../../api/client.ts'
+import { api, ApiError } from '../../api/client.ts'
 import { useApi, useRoom } from '../../app/hooks.ts'
 import { errorText, t } from '../../i18n/index.ts'
 import { Async, StatusChip } from '../../ui/kit.tsx'
-import { PlayerSearch } from '../manage/ManageLayout.tsx'
+import { PlayerSearch, useClub } from '../manage/ManageLayout.tsx'
 import { useScoreQueue } from './offline.ts'
 import { ScoreEntry } from './ScoreEntry.tsx'
-import type { ConductEntry, ConductMatch, ConductState, HallMatch, HallState } from './types.ts'
+import type { ConductMatch, ConductState, HallMatch, HallState, PreparationState } from './types.ts'
 import { HallPanel } from './HallPanel.tsx'
 import { ask as dialog } from '../../ui/dialogs.tsx'
-import type { StructureFormat } from '../../api/types.ts'
+import type { Hall, StructureFormat, TournamentDetail } from '../../api/types.ts'
 import { StageBlock } from '../tournaments/Structure.tsx'
 import { MatchesTab } from './MatchesTab.tsx'
-import { DraftPanel, LateEntry, OpenEarly, setGroupOrder } from './StageTools.tsx'
-
-function Seeding({ d, run }: { d: ConductState; run: (path: string, json?: unknown) => Promise<boolean> }) {
-  const present = d.entries.filter((e) =>
-    d.tournament.settings.requireCheckin ? e.status === 'checked_in' : ['paid', 'checked_in'].includes(e.status),
-  )
-  const [order, setOrder] = useState<ConductEntry[]>(() => [...present].sort((a, b) => b.rating - a.rating))
-  const move = (i: number, dir: -1 | 1) => {
-    const next = [...order]
-    const j = i + dir
-    if (j < 0 || j >= next.length) return
-    ;[next[i], next[j]] = [next[j]!, next[i]!]
-    setOrder(next)
-  }
-  const s = d.structure
-  const shape = s
-    ? s.groups
-      ? t.conduct.structureGroups(s.players, s.groups.join(' + '))
-      : s.bracket
-        ? t.conduct.structureBracket(s.players, s.bracket)
-        : ''
-    : ''
-  const under =
-    d.entries.filter((e) => ['paid', 'checked_in', 'awaiting_payment'].includes(e.status)).length <
-    d.tournament.minParticipants
-  return (
-    <section className="panel">
-      <div className="panel__head">
-        <h2>{t.conduct.seeding}</h2>
-        <button
-          className="button button--primary"
-          disabled={order.length < 2}
-          onClick={async () =>
-            (await dialog.confirm(`${shape}\n${t.conduct.startConfirm}`)) &&
-            void run(`/tournaments/${d.tournament.id}/start`, { order: order.map((e) => e.entryId) })
-          }
-        >
-          {t.conduct.start} · {order.length}
-        </button>
-      </div>
-      {shape && <p className="small">{shape}</p>}
-      {under && (
-        <div className="note note--error row row--between">
-          <span>
-            {d.tournament.underfillAckAt
-              ? t.conduct.underfillAcked(d.tournament.minParticipants)
-              : t.conduct.underfill(d.tournament.minParticipants)}
-          </span>
-          {!d.tournament.underfillAckAt && (
-            <button
-              className="button button--sm"
-              onClick={() => void run(`/tournaments/${d.tournament.id}/underfill-ack`)}
-            >
-              {t.conduct.underfillAck}
-            </button>
-          )}
-        </div>
-      )}
-      <p className="small muted">{t.conduct.seedingHint}</p>
-      <ol className="seedlist">
-        {order.map((e, i) => (
-          <li key={e.entryId}>
-            <span className="rank">{i + 1}</span>
-            <span>{e.name}</span>
-            <span className="muted mono small">{e.rating}</span>
-            <button className="button button--sm" onClick={() => move(i, -1)} aria-label="up">
-              ↑
-            </button>
-            <button className="button button--sm" onClick={() => move(i, 1)} aria-label="down">
-              ↓
-            </button>
-          </li>
-        ))}
-      </ol>
-      <h3>{t.t.participants}</h3>
-      <div className="stack" style={{ maxWidth: 420 }}>
-        <span className="small muted">{t.conduct.manualAdd}</span>
-        <PlayerSearch
-          onPick={(p) => void run(`/tournaments/${d.tournament.id}/entries/manual`, { playerId: p.id, checkin: true })}
-        />
-      </div>
-      <div className="tablewrap">
-        <table className="table">
-          <tbody>
-            {d.entries.map((e) => (
-              <tr key={e.entryId}>
-                <td>
-                  {e.name}
-                  {e.members && (
-                    <div className="row" style={{ flexWrap: 'wrap', gap: 4 }}>
-                      {e.members.map((m) =>
-                        m.present ? (
-                          <span key={m.playerId} className="chip chip--ok">
-                            {m.name}
-                          </span>
-                        ) : (
-                          <button
-                            key={m.playerId}
-                            className="chip"
-                            title={t.conduct.checkin}
-                            disabled={!['paid', 'checked_in'].includes(e.status)}
-                            onClick={() =>
-                              void run(`/tournaments/${d.tournament.id}/entries/${e.entryId}/checkin`, {
-                                playerId: m.playerId,
-                              })
-                            }
-                          >
-                            {m.name}
-                          </button>
-                        ),
-                      )}
-                    </div>
-                  )}
-                </td>
-                <td className="num mono">{e.rating}</td>
-                <td>
-                  {e.status === 'checked_in' ? (
-                    <span className="chip chip--ok">{t.conduct.checkedIn}</span>
-                  ) : (
-                    <span className="chip">{t.t.entryStatus[e.status] ?? e.status}</span>
-                  )}
-                  {d.busyElsewhere[e.entryId] && (
-                    <span className="chip chip--warn">{t.conduct.busyElsewhere(d.busyElsewhere[e.entryId]!)}</span>
-                  )}
-                </td>
-                <td>
-                  <div className="row" style={{ justifyContent: 'flex-end' }}>
-                    {e.status === 'paid' && (
-                      <button
-                        className="button button--sm"
-                        onClick={() => void run(`/tournaments/${d.tournament.id}/entries/${e.entryId}/checkin`)}
-                      >
-                        {t.conduct.checkin}
-                      </button>
-                    )}
-                    <button
-                      className="button button--sm button--ghost"
-                      onClick={async () =>
-                        (await dialog.confirm(t.m.withdrawConfirm(e.name))) &&
-                        void run(`/tournaments/${d.tournament.id}/entries/${e.entryId}/withdraw`, {})
-                      }
-                    >
-                      {t.m.withdraw}
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </section>
-  )
-}
+import { LateEntry, OpenEarly, setGroupOrder } from './StageTools.tsx'
+import { TournamentFormatEditor } from './TournamentFormatEditor.tsx'
+import { TournamentPreparation } from './TournamentPreparation.tsx'
+import type { Format, FormatTournament } from './TournamentFormatEditor.tsx'
 
 /** F-7: tables and match rules of unplayed matches while the tournament runs. */
 function RunningChanges({
@@ -237,6 +87,61 @@ function RunningChanges({
 }
 
 export function ConductPage() {
+  const { can } = useClub()
+  if (can('conduct')) return <ConductBoard canManageFormat={can('tournaments')} />
+  if (can('tournaments')) return <FormatOnly />
+  return <p className="note note--error">{t.m.noRight}</p>
+}
+
+type FormatDetail = TournamentDetail & Pick<FormatTournament, 'tableIds' | 'settings'> & { format: Format }
+
+function FormatOnly() {
+  const { id } = useParams()
+  const state = useApi<FormatDetail>(`/tournaments/${id}`)
+  const prep = useApi<{ preparation: PreparationState | null }>(`/tournaments/${id}/preparation`)
+  const hall = useApi<Hall>(state.data && prep.data?.preparation?.order ? `/halls/${state.data.hall.id}` : null)
+  useRoom(`tournament:${id}`, () => { prep.reload(); state.reload() })
+  return (
+    <Async state={state}>
+      {(d) => (
+        <section className="panel stack">
+          <Link className="crumb" to={`/manage/tournaments/${d.id}`}>
+            ← {d.title}
+          </Link>
+          <h2>{t.conduct.prepare}</h2>
+          <Async state={prep}>
+            {({ preparation }) => {
+              if (!preparation) return <p className="note">{d.status === 'draft' ? t.conduct.publishFirst : t.errors['tournament.not_editable']}</p>
+              if (!preparation.order || !preparation.version) return <p className="note">{t.conduct.waitForSeeding}</p>
+              const { order, version } = preparation
+              return (
+                <>
+                  {preparation.formatConfirmed && <p className="note note--ok">{t.conduct.waitForStart}</p>}
+                  <Async state={hall}>
+                    {(room) => (
+                      <TournamentFormatEditor
+                        key={version}
+                        tournament={{ ...d, clubId: d.club.id, hasDraft: Boolean(d.draft) }}
+                        initial={d.format}
+                        hallTables={room.tables.filter((table) => table.status === 'active')}
+                        players={order.length}
+                        preparationVersion={version}
+                        onSaved={() => { prep.reload(); state.reload() }}
+                        onPreparationChanged={prep.reload}
+                      />
+                    )}
+                  </Async>
+                </>
+              )
+            }}
+          </Async>
+        </section>
+      )}
+    </Async>
+  )
+}
+
+function ConductBoard({ canManageFormat }: { canManageFormat: boolean }) {
   const { id } = useParams()
   const state = useApi<ConductState>(`/tournaments/${id}/conduct`)
   useRoom(`tournament:${id}`, state.reload)
@@ -251,6 +156,7 @@ export function ConductPage() {
   )
   const [tab, setTab] = useState<'board' | 'matches'>('board')
   const [stageKey, setStageKey] = useState<string | null>(null)
+  const [showParticipants, setShowParticipants] = useState(false)
   const [sideOpen, setSideOpen] = useState(false)
   const [picked, setPicked] = useState<number | null>(null)
   const [late, setLate] = useState(false)
@@ -264,6 +170,7 @@ export function ConductPage() {
       return true
     } catch (e) {
       setMessage({ ok: false, text: errorText(e) })
+      if (e instanceof ApiError && e.code.startsWith('preparation.')) state.reload()
       return false
     }
   }
@@ -277,6 +184,7 @@ export function ConductPage() {
       {(d) => {
         const base = `/tournaments/${d.tournament.id}`
         const running = d.tournament.status === 'running'
+        const participantsActive = running && showParticipants
         const noShow = async (m: ConductMatch | HallMatch) => {
           const who = await dialog.choose(
             t.conduct.noShowWho,
@@ -289,7 +197,8 @@ export function ConductPage() {
           const at = 'tournamentId' in m ? `/tournaments/${m.tournamentId}` : base
           if (who && (await run(`${at}/matches/${m.id}/no-show`, { absent: who }))) hall.reload()
         }
-        const started = !['published', 'registration_closed'].includes(d.tournament.status)
+        const isDraft = d.tournament.status === 'draft'
+        const started = ['running', 'finished', 'finished_early'].includes(d.tournament.status)
         const stage =
           d.stages.find((s) => s.key === stageKey) ??
           d.stages.find((s) => s.status === 'running') ??
@@ -304,39 +213,43 @@ export function ConductPage() {
                 ← {d.tournament.title}
               </Link>
               <div className="panel__head">
-                <h2>{t.conduct.title}</h2>
+                <h2>{started ? t.conduct.manageMatches : t.conduct.prepare}</h2>
                 <StatusChip status={d.tournament.status} />
               </div>
-              <div className="row">
-                <Link className="button" to={`/manage/tournaments/${d.tournament.id}/qr`}>
-                  {t.conduct.showQr}
-                </Link>
-                <Link className="button" to={`/t/${d.tournament.slug}/live`} target="_blank">
-                  {t.live.open} ↗
-                </Link>
-                {running && (
-                  <>
-                    <button
-                      className="button button--primary"
-                      onClick={async () =>
-                        (await dialog.confirm(t.conduct.finishConfirm)) &&
-                        void run(`${base}/finish`, undefined, t.conduct.finished)
-                      }
-                    >
-                      {t.conduct.finish}
-                    </button>
-                    <button
-                      className="button button--danger"
-                      onClick={async () => {
-                        const reason = await ask(t.conduct.finishEarlyReason)
-                        if (reason) void run(`${base}/finish-early`, { reason }, t.conduct.finished)
-                      }}
-                    >
-                      {t.conduct.finishEarly}
-                    </button>
-                  </>
-                )}
-              </div>
+              {!isDraft && (
+                <div className="row">
+                  {(d.preparation || running) && (
+                    <Link className="button" to={`/manage/tournaments/${d.tournament.id}/qr`}>
+                      {t.conduct.showQr}
+                    </Link>
+                  )}
+                  <Link className="button" to={`/t/${d.tournament.slug}/live`} target="_blank">
+                    {t.live.open} ↗
+                  </Link>
+                  {running && (
+                    <>
+                      <button
+                        className="button button--primary"
+                        onClick={async () =>
+                          (await dialog.confirm(t.conduct.finishConfirm)) &&
+                          void run(`${base}/finish`, undefined, t.conduct.finished)
+                        }
+                      >
+                        {t.conduct.finish}
+                      </button>
+                      <button
+                        className="button button--danger"
+                        onClick={async () => {
+                          const reason = await ask(t.conduct.finishEarlyReason)
+                          if (reason) void run(`${base}/finish-early`, { reason }, t.conduct.finished)
+                        }}
+                      >
+                        {t.conduct.finishEarly}
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
               {pending > 0 && <p className="note note--error">{t.conduct.offline(pending)}</p>}
               {conflicts.map((c) => {
                 const mine = c.body as { setsHome: number; setsAway: number }
@@ -391,8 +304,16 @@ export function ConductPage() {
 
             <div className={side ? `conduct-board${sideOpen ? ' is-open' : ''}` : 'conduct-solo'}>
               <div className="conduct-board__left" key={d.tournament.id}>
-                {!started && <DraftPanel base={base} draft={d.draft} run={run} />}
-                {!started && <Seeding d={d} run={(p, j) => run(p, j)} />}
+                {isDraft && <p className="note">{t.conduct.publishFirst}</p>}
+                {d.preparation && (
+                  <TournamentPreparation
+                    data={d}
+                    preparation={d.preparation}
+                    canManageFormat={canManageFormat}
+                    run={run}
+                    reload={state.reload}
+                  />
+                )}
 
                 {started && (
                   <div className="tabs" role="tablist">
@@ -423,125 +344,144 @@ export function ConductPage() {
 
                 {started && tab === 'board' && (
                   <section className="panel conduct-board__main">
-                    {d.stages.length > 1 && (
+                    {(running || d.stages.length > 1) && (
                       <div className="tabs" role="tablist">
                         {d.stages.map((s) => (
                           <button
                             key={s.key}
                             type="button"
                             role="tab"
-                            aria-selected={s.key === stage?.key}
-                            onClick={() => setStageKey(s.key)}
+                            aria-selected={!participantsActive && s.key === stage?.key}
+                            onClick={() => {
+                              setStageKey(s.key)
+                              setShowParticipants(false)
+                            }}
                           >
                             {s.name}
                           </button>
                         ))}
+                        {running && (
+                          <button
+                            type="button"
+                            role="tab"
+                            aria-selected={participantsActive}
+                            onClick={() => {
+                              setPicked(null)
+                              setShowParticipants(true)
+                            }}
+                          >
+                            {t.t.participants}
+                          </button>
+                        )}
                       </div>
                     )}
-                    {running && <OpenEarly base={base} stages={d.stages} run={run} />}
-                    {running && picked != null && <p className="note small">{t.conduct.swapPickHint}</p>}
-                    {stage ? (
-                      <StageBlock
-                        s={stage}
-                        stages={d.stages}
-                        format={d.format as StructureFormat}
-                        heading={d.stages.length === 1}
-                        staff={
-                          running && stage.status === 'running'
-                            ? {
-                                picked,
-                                onPick: async (entryId) => {
-                                  if (picked == null) return setPicked(entryId)
-                                  setPicked(null)
-                                  if (picked !== entryId && (await dialog.confirm(t.conduct.swapConfirm)))
-                                    void run(
-                                      `${base}/stages/${stage.key}/swap`,
-                                      { a: picked, b: entryId },
-                                      t.conduct.swapDone,
-                                    )
-                                },
-                                onGroupOrder: (g) => void setGroupOrder(base, g, run),
-                              }
-                            : undefined
-                        }
-                      />
+                    {participantsActive ? (
+                      <div role="tabpanel" aria-label={t.t.participants}>
+                        <div className="panel__head">
+                          <h2>{t.t.participants}</h2>
+                          <button className="button" onClick={() => setLate(true)}>
+                            {t.conduct.lateTitle}
+                          </button>
+                        </div>
+                        {late && <LateEntry base={base} stages={d.stages} run={run} onClose={() => setLate(false)} />}
+                        {d.entries
+                          .filter((e) => e.status === 'playing')
+                          .map((e) => (
+                            <div key={e.entryId}>
+                              <div className="row row--between">
+                                <span>
+                                  {e.seed}. {e.name}
+                                </span>
+                                <span className="row">
+                                  <button
+                                    className="button button--sm"
+                                    onClick={() => setReplacing(replacing === e.entryId ? null : e.entryId)}
+                                  >
+                                    {t.conduct.replace}
+                                  </button>
+                                  <button
+                                    className="button button--sm"
+                                    title={t.conduct.removeHint}
+                                    onClick={async () => {
+                                      const reason = await ask(t.conduct.removeReason)
+                                      if (reason) void run(`${base}/entries/${e.entryId}/remove`, { reason })
+                                    }}
+                                  >
+                                    {t.conduct.remove}
+                                  </button>
+                                  <button
+                                    className="button button--sm button--danger"
+                                    onClick={async () => {
+                                      const mode = await dialog.choose(t.conduct.withdrawMode, [
+                                        ['annul', t.conduct.withdrawAnnul],
+                                        ['walkover', t.conduct.withdrawWalkover],
+                                      ])
+                                      if (!mode) return
+                                      const reason = await ask(t.conduct.withdrawReason)
+                                      if (reason) void run(`${base}/entries/${e.entryId}/withdraw`, { reason, mode })
+                                    }}
+                                  >
+                                    {t.conduct.withdraw}
+                                  </button>
+                                </span>
+                              </div>
+                              {replacing === e.entryId && (
+                                <div className="stack" style={{ maxWidth: 420 }}>
+                                  <span className="small muted">{t.conduct.replaceHint}</span>
+                                  <PlayerSearch
+                                    onPick={async (p) => {
+                                      const reason = await ask(t.conduct.replaceReason)
+                                      if (
+                                        reason &&
+                                        (await run(`${base}/entries/${e.entryId}/replace`, { playerId: p.id, reason }))
+                                      )
+                                        setReplacing(null)
+                                    }}
+                                  />
+                                </div>
+                              )}
+                            </div>
+                          ))}
+                      </div>
                     ) : (
-                      <p className="empty">{t.conduct.noStructure}</p>
+                      <>
+                        {running && <OpenEarly base={base} stages={d.stages} run={run} />}
+                        {running && picked != null && <p className="note small">{t.conduct.swapPickHint}</p>}
+                        {stage ? (
+                          <StageBlock
+                            s={stage}
+                            stages={d.stages}
+                            format={d.format as StructureFormat}
+                            heading={!running && d.stages.length === 1}
+                            staff={
+                              running && stage.status === 'running'
+                                ? {
+                                    picked,
+                                    onPick: async (entryId) => {
+                                      if (picked == null) return setPicked(entryId)
+                                      setPicked(null)
+                                      if (picked !== entryId && (await dialog.confirm(t.conduct.swapConfirm)))
+                                        void run(
+                                          `${base}/stages/${stage.key}/swap`,
+                                          { a: picked, b: entryId },
+                                          t.conduct.swapDone,
+                                        )
+                                    },
+                                    onGroupOrder: (g) => void setGroupOrder(base, g, run),
+                                  }
+                                : undefined
+                            }
+                          />
+                        ) : (
+                          <p className="empty">{t.conduct.noStructure}</p>
+                        )}
+                      </>
                     )}
                   </section>
                 )}
 
                 {running && tab === 'board' && (
-                  <>
-                    <section className="panel">
-                      <div className="panel__head">
-                        <h2>{t.t.participants}</h2>
-                        <button className="button" onClick={() => setLate(true)}>
-                          {t.conduct.lateTitle}
-                        </button>
-                      </div>
-                      {late && <LateEntry base={base} stages={d.stages} run={run} onClose={() => setLate(false)} />}
-                      {d.entries
-                        .filter((e) => e.status === 'playing')
-                        .map((e) => (
-                          <div key={e.entryId}>
-                            <div className="row row--between">
-                              <span>
-                                {e.seed}. {e.name}
-                              </span>
-                              <span className="row">
-                                <button
-                                  className="button button--sm"
-                                  onClick={() => setReplacing(replacing === e.entryId ? null : e.entryId)}
-                                >
-                                  {t.conduct.replace}
-                                </button>
-                                <button
-                                  className="button button--sm"
-                                  title={t.conduct.removeHint}
-                                  onClick={async () => {
-                                    const reason = await ask(t.conduct.removeReason)
-                                    if (reason) void run(`${base}/entries/${e.entryId}/remove`, { reason })
-                                  }}
-                                >
-                                  {t.conduct.remove}
-                                </button>
-                                <button
-                                  className="button button--sm button--danger"
-                                  onClick={async () => {
-                                    const mode = await dialog.choose(t.conduct.withdrawMode, [
-                                      ['annul', t.conduct.withdrawAnnul],
-                                      ['walkover', t.conduct.withdrawWalkover],
-                                    ])
-                                    if (!mode) return
-                                    const reason = await ask(t.conduct.withdrawReason)
-                                    if (reason) void run(`${base}/entries/${e.entryId}/withdraw`, { reason, mode })
-                                  }}
-                                >
-                                  {t.conduct.withdraw}
-                                </button>
-                              </span>
-                            </div>
-                            {replacing === e.entryId && (
-                              <div className="stack" style={{ maxWidth: 420 }}>
-                                <span className="small muted">{t.conduct.replaceHint}</span>
-                                <PlayerSearch
-                                  onPick={async (p) => {
-                                    const reason = await ask(t.conduct.replaceReason)
-                                    if (
-                                      reason &&
-                                      (await run(`${base}/entries/${e.entryId}/replace`, { playerId: p.id, reason }))
-                                    )
-                                      setReplacing(null)
-                                  }}
-                                />
-                              </div>
-                            )}
-                          </div>
-                        ))}
-                    </section>
-                    <RunningChanges d={d} onDone={state.reload} onError={(text) => setMessage({ ok: false, text })} />
-                  </>
+                  <RunningChanges d={d} onDone={state.reload} onError={(text) => setMessage({ ok: false, text })} />
                 )}
               </div>
               {side && (

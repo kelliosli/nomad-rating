@@ -202,7 +202,8 @@ export type TournamentRestrictions = {
   gender?: 'm' | 'f' | null
   ageMin?: number | null
   ageMax?: number | null
-  /** Pairs: maximum of the pair rating sum; teams: maximum of the top-3 sum (D-9). */
+  /** Pairs: minimum and maximum of the pair rating sum; teams: of the top-3 sum (D-9). */
+  ratingSumMin?: number | null
   ratingSumMax?: number | null
 }
 
@@ -223,6 +224,15 @@ export type RefundRule = { hoursBefore: number; percent: number }
 
 /** First stage generated before the start (spec T-8): groups by entry id, or bracket seeds. */
 export type TournamentDraft = { stage: string; groups?: { code: string; members: number[] }[]; seeds?: (number | null)[]; warnings: import('@nomad/engine').StageWarning[]; generatedAt: string; entries: number[] }
+
+export type TournamentPreparation = {
+  version: string
+  attendanceRevision: string
+  presentEntryIds: number[]
+  absentEntryIds: number[]
+  order: number[] | null
+  formatConfirmed: boolean
+}
 
 export interface TournamentsTable {
   rating_coefficient: Generated<number>
@@ -255,6 +265,7 @@ export interface TournamentsTable {
   cancelled_reason: string | null
   checkin_secret: Generated<string>
   copied_from: number | null
+  preparation: ColumnType<TournamentPreparation | null, string | null | undefined, string | null>
   draft: Json<TournamentDraft> | null
   draft_published_at: Timestamp | null
   created_by: number | null

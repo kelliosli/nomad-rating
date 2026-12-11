@@ -54,7 +54,7 @@ export function CheckinQrScreen() {
         </>
       )}
       <Link className="button" to={`/manage/tournaments/${id}/conduct`} onClick={(e) => e.stopPropagation()}>
-        ← {t.conduct.title}
+        ← {t.common.back}
       </Link>
     </div>
   )

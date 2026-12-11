@@ -164,11 +164,7 @@ const router = createBrowserRouter([
           },
           {
             path: 'tournaments/:id/conduct',
-            element: (
-              <Guard right="conduct">
-                <ConductPage />
-              </Guard>
-            ),
+            element: <ConductPage />,
           },
           {
             path: 'tournaments/:id/qr',

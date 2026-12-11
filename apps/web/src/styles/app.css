@@ -1023,9 +1023,7 @@
 }
 .tcard--live {
   border-color: var(--accent-line);
-  background:
-    radial-gradient(80% 120% at 0% 50%, var(--accent-soft), transparent 55%),
-    var(--card);
+  background: radial-gradient(80% 120% at 0% 50%, var(--accent-soft), transparent 55%), var(--card);
 }
 .tcard__date {
   display: flex;
@@ -2398,6 +2396,18 @@
   border-radius: var(--radius-sm);
   background: var(--surface-sunk);
 }
+.ctor__group-settings {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 12px;
+}
+.ctor__group-settings > summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+.ctor__group-settings > .stack {
+  margin-top: 16px;
+}
 .ctor input[type='number'] {
   width: 6em;
 }
@@ -2793,9 +2803,7 @@
 }
 .gcard--hero {
   border-color: var(--accent-line);
-  background:
-    radial-gradient(90% 80% at 0% 10%, rgba(255, 107, 26, 0.32), transparent 58%),
-    var(--card);
+  background: radial-gradient(90% 80% at 0% 10%, rgba(255, 107, 26, 0.32), transparent 58%), var(--card);
 }
 .gcard__main {
   position: relative;
@@ -3052,9 +3060,7 @@
 }
 .trow--live {
   border-color: var(--accent-line);
-  background:
-    radial-gradient(80% 120% at 0% 50%, var(--accent-soft), transparent 55%),
-    var(--card);
+  background: radial-gradient(80% 120% at 0% 50%, var(--accent-soft), transparent 55%), var(--card);
 }
 .trow--past {
   opacity: 0.78;
@@ -3149,4 +3155,138 @@
   .trow__side > .button:only-child {
     margin-inline-start: auto;
   }
+}
+
+/* Tournament creation and editing workspace. */
+.tournament-editor {
+  display: grid;
+  gap: 18px;
+  align-items: start;
+}
+.tournament-editor__header {
+  padding: 8px 2px 20px;
+  border-bottom: 1px solid var(--line-strong);
+}
+.tournament-editor__header h1 {
+  font-size: clamp(32px, 3.8vw, 48px);
+}
+.tournament-editor__context {
+  color: var(--accent-on-soft);
+  font-weight: 700;
+  margin-bottom: 10px !important;
+}
+.tournament-editor__intro {
+  color: var(--text-2);
+  margin-top: 10px !important;
+}
+.tournament-editor__form {
+  --editor-padding: clamp(16px, 2.5vw, 28px);
+  display: grid;
+  gap: 22px;
+  min-width: 0;
+  padding: var(--editor-padding) var(--editor-padding) 0;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-2);
+}
+.tournament-editor__sections {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 26px;
+  align-items: start;
+}
+.tournament-editor__sections > section {
+  min-width: 0;
+}
+.tournament-editor__sections > section + section {
+  padding-inline-start: 26px;
+  border-inline-start: 1px solid var(--line);
+}
+.tournament-editor__sections h2 {
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.tournament-editor__category-toggle {
+  min-height: 48px;
+  padding: 8px 0;
+  border: 0;
+  background: var(--card);
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 600;
+}
+.tournament-editor__category-toggle:has(input:disabled) {
+  cursor: default;
+}
+.tournament-editor__actions {
+  justify-content: flex-end;
+  margin: 0 calc(-1 * var(--editor-padding));
+  padding-inline: var(--editor-padding);
+}
+@media (max-width: 800px) {
+  .tournament-editor__sections {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tournament-editor__sections > section + section {
+    padding-inline-start: 0;
+    border-inline-start: 0;
+  }
+}
+
+.tournament-preparation__steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tournament-preparation__add {
+  display: grid;
+  gap: 0.3rem;
+  max-width: 26rem;
+}
+
+.tournament-preparation__members {
+  flex-wrap: wrap;
+  margin-top: 0.35rem;
+}
+
+.tournament-preparation__actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.tournament-preparation__order {
+  display: grid;
+  gap: 0.4rem;
+  max-width: 32rem;
+  margin: 0;
+  padding-inline-start: 1.75rem;
+}
+
+.tournament-preparation__order li {
+  padding-inline-start: 0.25rem;
+}
+
+.tournament-preparation__order li > * {
+  margin-inline-end: 0.4rem;
+}
+
+.tournament-preparation__summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem 2rem;
+  margin: 0;
+}
+
+.tournament-preparation__summary dt {
+  font-size: 0.85em;
+}
+
+.tournament-preparation__summary dd {
+  margin: 0.25rem 0 0;
+  font-weight: 600;
 }

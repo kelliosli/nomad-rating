@@ -46,12 +46,14 @@ const migrations: Record<string, Migration> = {
   '0450_tournament_categories': m0450,
   '0460_profile_rank_min_players': m0460,
   '0470_rating_rules': m0470,
+  '0480_tournament_preparation': m0480,
 }
 
 const provider: MigrationProvider = { getMigrations: async () => migrations }
 
 export async function migrateToLatest(): Promise<void> {
-  const migrator = new Migrator({ db, provider })
+  // The fork may have applied 0480 before the independent upstream 0470 migration.
+  const migrator = new Migrator({ db, provider, allowUnorderedMigrations: true })
   const { error, results } = await migrator.migrateToLatest()
   for (const r of results ?? []) console.log(`migration ${r.migrationName}: ${r.status}`)
   if (error) throw error

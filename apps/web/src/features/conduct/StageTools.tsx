@@ -1,128 +1,12 @@
 import { useState } from 'react'
-import type { DraftEntry, DraftView, GroupView, StageView } from '../../api/types.ts'
+import type { GroupView, StageView } from '../../api/types.ts'
 import { t } from '../../i18n/index.ts'
 import { ask as dialog } from '../../ui/dialogs.tsx'
 import { Field, Modal } from '../../ui/kit.tsx'
 import { PlayerSearch } from '../manage/ManageLayout.tsx'
 import { NewPlayer } from '../manage/ManagePlayers.tsx'
-import { StageWarnings } from '../tournaments/Structure.tsx'
 
 type Run = (path: string, json?: unknown, ok?: string) => Promise<boolean>
-
-/** Groups or bracket of the first stage made before the start (T-8): rebuild, publish, swap, new registrations. */
-export function DraftPanel({ base, draft, run }: { base: string; draft: DraftView | null; run: Run }) {
-  const [picked, setPicked] = useState<number | null>(null)
-  const pick = (id: number) => {
-    if (picked == null) return setPicked(id)
-    if (picked !== id) void run(`${base}/draft/swap`, { a: picked, b: id })
-    setPicked(null)
-  }
-  const player = (e: DraftEntry | null, i: number) =>
-    e ? (
-      <li key={e.entryId}>
-        <span className="mono muted">{i + 1}</span> {e.name}
-        <span className="muted mono small">{e.rating}</span>
-        <button
-          type="button"
-          className={`brk__pick${picked === e.entryId ? ' is-picked' : ''}`}
-          title={picked ? t.t.swapHere : t.t.swapPick}
-          onClick={() => pick(e.entryId)}
-        >
-          ⇄
-        </button>
-      </li>
-    ) : (
-      <li key={`bye-${i}`} className="muted">
-        <span className="mono">{i + 1}</span> {t.t.bye}
-      </li>
-    )
-  return (
-    <section className="panel">
-      <div className="panel__head">
-        <h2>
-          {t.conduct.draft}{' '}
-          {draft && <span className="chip">{draft.published ? t.conduct.draftPublished : t.conduct.draftHidden}</span>}
-        </h2>
-        <div className="row">
-          <button className="button" onClick={() => void run(`${base}/draft`, {}, t.conduct.draftDone)}>
-            {draft ? t.conduct.draftRebuild : t.conduct.draftMake}
-          </button>
-          {draft && (
-            <>
-              <button
-                className="button"
-                onClick={() => void run(`${base}/draft`, { presentOnly: true }, t.conduct.draftDone)}
-              >
-                {t.conduct.draftDropAbsent}
-              </button>
-              <button
-                className="button button--primary"
-                onClick={() => void run(`${base}/draft/publish`, { publish: !draft.published })}
-              >
-                {draft.published ? t.conduct.draftUnpublish : t.conduct.draftPublish}
-              </button>
-              <button
-                className="button button--danger"
-                onClick={async () =>
-                  (await dialog.confirm(t.conduct.draftClearConfirm)) && void run(`${base}/draft/clear`)
-                }
-              >
-                {t.conduct.draftClear}
-              </button>
-            </>
-          )}
-        </div>
-      </div>
-      <p className="small muted">{t.conduct.draftHint}</p>
-      {draft && (
-        <>
-          <StageWarnings warnings={draft.warnings} />
-          {draft.newEntries.length > 0 && (
-            <div className="note note--warn stack">
-              <span>{t.conduct.draftNew(draft.newEntries.length)}</span>
-              {draft.newEntries.map((e) => (
-                <div key={e.entryId} className="row row--between">
-                  <span>{e.name}</span>
-                  <span className="row">
-                    <button
-                      className="button button--sm"
-                      onClick={() => void run(`${base}/draft/add-free`, { entryId: e.entryId })}
-                    >
-                      {t.conduct.draftAddFree}
-                    </button>
-                    <button
-                      className="button button--sm"
-                      onClick={() => void run(`${base}/draft`, {}, t.conduct.draftDone)}
-                    >
-                      {t.conduct.draftRebuild}
-                    </button>
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-          {draft.absent.length > 0 && <p className="note note--warn">{t.conduct.draftAbsent(draft.absent.length)}</p>}
-          {draft.groups ? (
-            <div className="draft__groups">
-              {draft.groups.map((g) => (
-                <div key={g.code} className="draft__group">
-                  <b>
-                    {t.t.group} {g.code}
-                  </b>
-                  <ol>{g.members.map((e, i) => player(e, i))}</ol>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="draft__group">
-              <ol>{draft.seeds?.map((e, i) => player(e, i))}</ol>
-            </div>
-          )}
-        </>
-      )}
-    </section>
-  )
-}
 
 /** Brackets that can open while their groups still play (T-7). */
 export function OpenEarly({ base, stages, run }: { base: string; stages: StageView[]; run: Run }) {
