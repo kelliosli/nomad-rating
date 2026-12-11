@@ -987,6 +987,7 @@ export const ru = {
     final: 'Финал до',
     moveUp: 'Переместить выше',
     off: 'Отключить',
+    groupSettings: 'Настройки группы',
     groupPoints: 'Очки за матч в группе',
     groupPointsFor: { win: 'Победа', loss: 'Поражение', walkover: 'Неявка' } as Record<string, string>,
     pointsToWin: 'Очков в партии',

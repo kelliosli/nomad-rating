@@ -989,6 +989,7 @@ export const kk: Messages = {
     final: 'Финал',
     moveUp: 'Жоғары жылжыту',
     off: 'Өшіру',
+    groupSettings: 'Топ параметрлері',
     groupPoints: 'Топтағы матч ұпайлары',
     groupPointsFor: { win: 'Жеңіс', loss: 'Жеңіліс', walkover: 'Келмеу' } as Record<string, string>,
     pointsToWin: 'Партиядағы ұпай',

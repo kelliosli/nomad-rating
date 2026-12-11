@@ -2389,6 +2389,18 @@
   border-radius: var(--radius-sm);
   background: var(--surface-sunk);
 }
+.ctor__group-settings {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 12px;
+}
+.ctor__group-settings > summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+.ctor__group-settings > .stack {
+  margin-top: 16px;
+}
 .ctor input[type='number'] {
   width: 6em;
 }
