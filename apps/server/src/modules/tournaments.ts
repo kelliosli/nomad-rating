@@ -23,6 +23,7 @@ import { bus } from '../realtime/bus.ts'
 import { notify } from '../notify/index.ts'
 import { draftView, lockReason } from '../tournaments/stage-edit.ts'
 import { finishTournament, recordResult, startTournament } from '../tournaments/structure.ts'
+import { requirePreparation } from '../tournaments/preparation.ts'
 import { playerName } from './players.ts'
 
 export const tournamentsRouter = Router()
@@ -1064,16 +1065,18 @@ tournamentsRouter.post(
   handler(async (req, res) => {
     const id = intParam(req, 'id')
     const t = await clubOfTournament(id)
-    const user = await requireClubRight(req, t.club_id, 'conduct', { tournamentId: id })
-    const { order } = parseBody(z.object({ order: z.array(z.number().int()).max(256).optional() }).default({}), req)
-    await db.transaction().execute(async (trx) => {
-      const row = await trx.selectFrom('tournaments').select('status').where('id', '=', id).executeTakeFirstOrThrow()
-      if (row.status === 'published') {
-        await trx.updateTable('tournaments').set({ status: 'registration_closed' }).where('id', '=', id).execute()
-      }
-      await startTournament(trx, id, user.id, new Date(), { order })
+    const user = await requireClubRight(req, t.club_id, 'conduct', { tournamentId: id, hallId: t.hall_id })
+    const { version } = parseBody(z.object({ version: z.uuid().optional() }).default({}), req)
+    const started = await db.transaction().execute(async (trx) => {
+      const row = await trx.selectFrom('tournaments').selectAll().where('id', '=', id).forUpdate().executeTakeFirstOrThrow()
+      if (row.status === 'running' && version != null && version === row.preparation?.version) return false
+      const preparation = await requirePreparation(trx, row, version)
+      if (!preparation.order) throw conflict('preparation.seeding_required')
+      if (!preparation.formatConfirmed) throw conflict('preparation.format_required')
+      await startTournament(trx, id, user.id, new Date(), { order: preparation.order, useConfirmedSeeding: true })
+      return true
     })
-    bus.publish(`tournament:${id}`, 'tournament.started', { tournamentId: id })
+    if (started) bus.publish(`tournament:${id}`, 'tournament.started', { tournamentId: id })
     res.json({ ok: true })
   }),
 )

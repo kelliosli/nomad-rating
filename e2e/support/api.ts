@@ -62,7 +62,7 @@ export async function searchPlayers(request: APIRequestContext, q: string): Prom
   return json(await request.get(`/api/players/search?q=${encodeURIComponent(q)}`))
 }
 
-type NewTournament = { title: string; tableIds?: number[]; maxParticipants?: number; template?: string; startsInDays?: number; type?: 'singles' | 'doubles' }
+type NewTournament = { title: string; tableIds?: number[]; maxParticipants?: number; template?: string; startsInDays?: number; type?: 'singles' | 'doubles' | 'team' }
 
 /** Tournament of Smash Arena created (and so published) by the organiser. */
 export async function createPublishedTournament(organizer: APIRequestContext, ids: SmashIds, o: NewTournament) {

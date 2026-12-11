@@ -90,7 +90,7 @@ export function NewTournament() {
             maxParticipants: d.maxParticipants,
             settings: d.settings,
           }}
-          onSaved={(id) => navigate(`/manage/tournaments/${id}/conduct`, { state: { openFormat: true } })}
+          onSaved={(id) => navigate(`/manage/tournaments/${id}/conduct`)}
         />
       )}
     </Async>
@@ -370,9 +370,9 @@ export function ManageTournamentPage() {
                     {t.m.publish}
                   </button>
                 )}
-                {(editable || (live && can('conduct'))) && (
-                  <Link className={d.status === 'draft' ? 'button' : 'button button--primary'} to="conduct">
-                    {d.status === 'draft' || !can('conduct') ? t.wiz.steps.format : t.conduct.open}
+                {d.status !== 'draft' && (editable || (live && can('conduct'))) && (
+                  <Link className="button button--primary" to="conduct">
+                    {editable ? t.conduct.prepare : t.conduct.manageMatches}
                   </Link>
                 )}
                 {d.status !== 'draft' && (

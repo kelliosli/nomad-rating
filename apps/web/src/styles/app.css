@@ -3199,3 +3199,60 @@
     border-inline-start: 0;
   }
 }
+
+.tournament-preparation__steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tournament-preparation__add {
+  display: grid;
+  gap: 0.3rem;
+  max-width: 26rem;
+}
+
+.tournament-preparation__members {
+  flex-wrap: wrap;
+  margin-top: 0.35rem;
+}
+
+.tournament-preparation__actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.tournament-preparation__order {
+  display: grid;
+  gap: 0.4rem;
+  max-width: 32rem;
+  margin: 0;
+  padding-inline-start: 1.75rem;
+}
+
+.tournament-preparation__order li {
+  padding-inline-start: 0.25rem;
+}
+
+.tournament-preparation__order li > * {
+  margin-inline-end: 0.4rem;
+}
+
+.tournament-preparation__summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem 2rem;
+  margin: 0;
+}
+
+.tournament-preparation__summary dt {
+  font-size: 0.85em;
+}
+
+.tournament-preparation__summary dd {
+  margin: 0.25rem 0 0;
+  font-weight: 600;
+}

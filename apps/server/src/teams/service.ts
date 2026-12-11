@@ -225,10 +225,24 @@ export async function repeatTeam(trx: Trx, teamId: number, actor: { userId: numb
 export async function syncTeamEntries(trx: Trx, teamId: number, actorUserId: number | null) {
   const team = await loadTeam(trx, teamId)
   const members = await activeMembers(trx, teamId)
-  for (const e of await openEntries(trx, teamId)) {
+  const entries = (await openEntries(trx, teamId)).sort((a, b) => a.tournament_id - b.tournament_id)
+  for (const e of entries) {
     if (!['published', 'registration_closed'].includes(e.t_status)) continue
-    await trx.updateTable('entries').set({ roster: members, updated_at: new Date() }).where('id', '=', e.id).execute()
-    if (e.status === 'assembling' && members.length >= team.min_size) await confirmTeamEntry(trx, e.id, actorUserId)
+    const tournament = await trx.selectFrom('tournaments').select('status')
+      .where('id', '=', e.tournament_id).forUpdate().executeTakeFirstOrThrow()
+    if (!['published', 'registration_closed'].includes(tournament.status)) continue
+    const entry = await trx.selectFrom('entries').select(['status', 'checked_in_players'])
+      .where('id', '=', e.id).executeTakeFirstOrThrow()
+    if (!ENTRY_ACTIVE.includes(entry.status)) continue
+    const present = entry.checked_in_players.filter((id) => members.includes(id))
+    const lostCheckIn = entry.status === 'checked_in' && present.length < team.min_size
+    await trx.updateTable('entries').set({
+      roster: members,
+      checked_in_players: present,
+      ...(lostCheckIn ? { status: 'paid', checked_in_at: null } : {}),
+      updated_at: new Date(),
+    }).where('id', '=', e.id).execute()
+    if (entry.status === 'assembling' && members.length >= team.min_size) await confirmTeamEntry(trx, e.id, actorUserId)
   }
 }
 

@@ -18,6 +18,7 @@ import { intParam, parseBody } from '../http/validate.ts'
 import { bus } from '../realtime/bus.ts'
 import { CHECKIN_STEP_MS, checkinToken, verifyCheckinToken } from '../tournaments/checkin-token.ts'
 import { registerPlayer } from './tournaments.ts'
+import { isPreparing } from '../tournaments/preparation.ts'
 
 export const checkinRouter = Router()
 
@@ -50,8 +51,8 @@ async function checkIn(trx: Transaction<Database>, entryId: number, actorUserId:
   if (e.team_id && e.roster?.length) {
     const roster = e.roster
     const marked = playerId == null ? roster : [...new Set([...e.checked_in_players, playerId])]
-    const team = await trx.selectFrom('teams').select(['kind', 'min_size']).where('id', '=', e.team_id).executeTakeFirstOrThrow()
-    needed = team.kind === 'pair' ? roster.length : Math.min(team.min_size, roster.length)
+    const team = await trx.selectFrom('teams').select('min_size').where('id', '=', e.team_id).executeTakeFirstOrThrow()
+    needed = team.min_size
     present = marked.filter((p) => roster.includes(p)).length
     if (e.status !== 'checked_in') assertTransition('entry', entryStatus, e.status, 'checked_in')
     await trx.updateTable('entries').set({ checked_in_players: marked, updated_at: new Date() }).where('id', '=', entryId).execute()
@@ -112,7 +113,11 @@ checkinRouter.post(
     const result = await db
       .transaction()
       .execute(async (trx) => {
-        if (entry) return checkIn(trx, entry.id, user.id, t.club_id, 'qr', playerId)
+        if (entry) {
+          const locked = await trx.selectFrom('tournaments').selectAll().where('id', '=', t.id).forUpdate().executeTakeFirstOrThrow()
+          if (!windowOpen(locked)) throw conflict('checkin.window_closed')
+          return checkIn(trx, entry.id, user.id, t.club_id, 'qr', playerId)
+        }
         const r = await registerPlayer(trx, t.id, playerId, user.id, { sameDay: true })
         if (r.status === 'waitlist') return { status: 'waitlist' as const }
         if (r.status !== 'paid') throw conflict('checkin.not_paid')
@@ -143,8 +148,34 @@ checkinRouter.post(
     const { playerId } = parseBody(z.object({ playerId: z.number().int().positive().optional() }).default({}), req)
     const entry = await db.selectFrom('entries').select('tournament_id').where('id', '=', entryId).executeTakeFirst()
     if (entry?.tournament_id !== t.id) throw notFound('entry.not_found')
-    const result = await db.transaction().execute((trx) => checkIn(trx, entryId, user.id, t.club_id, 'manual', playerId))
+    const result = await db.transaction().execute(async (trx) => {
+      const locked = await trx.selectFrom('tournaments').selectAll().where('id', '=', t.id).forUpdate().executeTakeFirstOrThrow()
+      if (!isPreparing(locked.status) && locked.status !== 'running') throw conflict('tournament.not_editable')
+      return checkIn(trx, entryId, user.id, t.club_id, 'manual', playerId)
+    })
     bus.publish(`tournament:${t.id}`, 'tournament.entries_changed', { tournamentId: t.id })
     res.json(result)
+  }),
+)
+
+/** Correct an accidental mark, including any partial attendance recorded for a pair or team. */
+checkinRouter.post(
+  '/:id/entries/:entryId/uncheckin',
+  handler(async (req, res) => {
+    const t = await tournament(intParam(req, 'id'))
+    const user = await requireClubRight(req, t.club_id, 'conduct', { tournamentId: t.id, hallId: t.hall_id })
+    const entryId = intParam(req, 'entryId')
+    await db.transaction().execute(async (trx) => {
+      const locked = await trx.selectFrom('tournaments').selectAll().where('id', '=', t.id).forUpdate().executeTakeFirstOrThrow()
+      if (!isPreparing(locked.status)) throw conflict('tournament.not_editable')
+      const entry = await trx.selectFrom('entries').select(['status', 'checked_in_players'])
+        .where('tournament_id', '=', t.id).where('id', '=', entryId).forUpdate().executeTakeFirst()
+      if (!entry || !['paid', 'checked_in'].includes(entry.status)) throw notFound('entry.not_found')
+      await trx.updateTable('entries').set({ status: 'paid', checked_in_at: null, checked_in_players: [], updated_at: new Date() })
+        .where('id', '=', entryId).execute()
+      await audit({ actorUserId: user.id, clubId: t.club_id, entity: 'entry', entityId: entryId, action: 'undo_check_in', before: entry }, trx)
+    })
+    bus.publish(`tournament:${t.id}`, 'tournament.entries_changed', { tournamentId: t.id })
+    res.json({ ok: true })
   }),
 )

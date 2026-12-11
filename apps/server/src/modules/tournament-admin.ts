@@ -1,5 +1,6 @@
 // Tournament editing (T-2…T-4, T-7): edit draft / published, copy, series, cancel with reason.
 
+import { randomUUID } from 'node:crypto'
 import { Router } from 'express'
 import { z } from 'zod'
 import { estimateFormat, formatTemplate, validateFormat, validateScheme } from '@nomad/engine'
@@ -14,6 +15,7 @@ import { conflict, handler, notFound, unprocessable } from '../http/errors.ts'
 import { intParam, parseBody } from '../http/validate.ts'
 import { notify } from '../notify/index.ts'
 import { bus } from '../realtime/bus.ts'
+import { isPreparing, preparationView, requirePreparation } from '../tournaments/preparation.ts'
 import { clubOfTournament, createSchema, createTournament, FIXED_CONDUCT_SETTINGS, hallDay, publishTournament } from './tournaments.ts'
 
 export const tournamentAdminRouter = Router()
@@ -24,7 +26,18 @@ export const updateSchema = z.object(
   Object.fromEntries(
     Object.entries(createSchema.omit({ hallId: true }).shape).map(([k, v]) => [k, (v instanceof z.ZodDefault ? v.unwrap() : v).optional()]),
   ) as unknown as { [K in Exclude<keyof typeof createSchema.shape, 'hallId'>]: z.ZodOptional<z.ZodType<z.infer<typeof createSchema>[K]>> },
-).extend({ discardDraft: z.boolean().optional() })
+).extend({ discardDraft: z.boolean().optional(), preparationVersion: z.uuid().optional() })
+
+tournamentAdminRouter.get(
+  '/:id/preparation',
+  handler(async (req, res) => {
+    const id = intParam(req, 'id')
+    const t = await db.selectFrom('tournaments').selectAll().where('id', '=', id).executeTakeFirst()
+    if (!t) throw notFound('tournament.not_found')
+    await requireClubRight(req, t.club_id, 'tournaments', { tournamentId: id, hallId: t.hall_id })
+    res.json({ preparation: isPreparing(t.status) ? await preparationView(db, t) : null })
+  }),
+)
 
 tournamentAdminRouter.patch(
   '/:id',
@@ -34,7 +47,7 @@ tournamentAdminRouter.patch(
     const user = await requireClubRight(req, club_id, 'tournaments', { tournamentId: id, hallId: hall_id })
     const body = parseBody(updateSchema, req)
     const before = await db.selectFrom('tournaments').select(['starts_at', 'parent_id']).where('id', '=', id).executeTakeFirstOrThrow()
-    const result = await updateTournament(id, body, user.id)
+    const result = await updateTournament(id, body, user.id, undefined, { clubFlow: true })
     // Categories stay on the day of the main tournament: a new date moves them, their times are kept.
     if (before.parent_id == null && body.startsAt) {
       const shift = new Date(body.startsAt).getTime() - before.starts_at.getTime()
@@ -53,7 +66,9 @@ tournamentAdminRouter.patch(
 export type TournamentPatch = z.infer<typeof updateSchema>
 
 /** Edits a not started tournament (shared by the club and the admin panel). */
-export async function updateTournament(id: number, body: TournamentPatch, actorUserId: number, reason?: string) {
+export async function updateTournament(
+  id: number, body: TournamentPatch, actorUserId: number, reason?: string, options: { clubFlow?: boolean } = {},
+) {
   return db.transaction().execute(async (trx) => {
       const t = await trx.selectFrom('tournaments').selectAll().where('id', '=', id).forUpdate().executeTakeFirstOrThrow()
       if (!['draft', 'published', 'registration_closed'].includes(t.status)) throw conflict('tournament.not_editable')
@@ -71,9 +86,16 @@ export async function updateTournament(id: number, body: TournamentPatch, actorU
         const schemeErrors = validateScheme(body.settings.meeting)
         if (schemeErrors.length) throw unprocessable('meeting.invalid_scheme', schemeErrors)
       }
+      const changesFormat = Boolean(body.format || body.template || body.settings?.meeting)
+      const preparation = options.clubFlow && changesFormat
+        ? await requirePreparation(trx, t, body.preparationVersion)
+        : null
+      if (preparation && (!preparation.order || !(body.format || body.template))) throw conflict('preparation.seeding_required')
+      if (preparation && t.draft && !body.discardDraft) throw conflict('preparation.draft_exists')
+      const players = preparation?.order?.length ?? max
       let format: TournamentFormat = t.format
       if (body.format) format = body.format as TournamentFormat
-      else if (body.template) format = formatTemplate(body.template, max, (body.templateParams ?? {}) as TemplateParams)
+      else if (body.template) format = formatTemplate(body.template, players, (body.templateParams ?? {}) as TemplateParams)
       if (settings.restMinutes != null) format = { ...format, restMinutes: settings.restMinutes }
       const errors = validateFormat(format)
       if (errors.length) throw unprocessable('format.invalid', errors)
@@ -89,7 +111,7 @@ export async function updateTournament(id: number, body: TournamentPatch, actorU
         const hall = await trx.selectFrom('halls').select('timezone').where('id', '=', t.hall_id).executeTakeFirstOrThrow()
         if (hallDay(startsAt, hall.timezone) !== hallDay(parent.starts_at, hall.timezone)) throw unprocessable('tournament.category_date')
       }
-      const estimate = estimateFormat(format, max, { tables: tableIds.length, avgMatchMinutes: settings.avgMatchMinutes ?? 20 })
+      const estimate = estimateFormat(format, t.preparation?.formatConfirmed && !changesFormat ? t.preparation.presentEntryIds.length : players, { tables: tableIds.length, avgMatchMinutes: settings.avgMatchMinutes ?? 20 })
       const patch: TournamentUpdate = {
         title: body.title,
         category_name: t.parent_id != null ? body.title : body.categoryName,
@@ -110,7 +132,10 @@ export async function updateTournament(id: number, body: TournamentPatch, actorU
         refund_rules: body.refundRules ? json(body.refundRules) : undefined,
         series_id: body.seriesId,
         format: json(format),
-        ...(body.discardDraft && body.format ? { draft: null, draft_published_at: null } : {}),
+        ...(body.discardDraft && changesFormat ? { draft: null, draft_published_at: null } : {}),
+        ...(preparation ? { preparation: json({ ...preparation, version: randomUUID(), formatConfirmed: true }) }
+          : changesFormat && t.preparation ? { preparation: json({ ...t.preparation, version: randomUUID(), formatConfirmed: false }) }
+          : {}),
         settings: json(settings),
         table_ids: tableIds,
       }

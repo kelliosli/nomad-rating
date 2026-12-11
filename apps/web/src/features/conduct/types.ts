@@ -45,6 +45,17 @@ export type HallState = {
 
 export type ConductEntry ={ entryId: number; playerId: number; name: string; status: string; seed: number | null; checkedInAt: string | null; members: { playerId: number; name: string; present: boolean }[] | null; rating: number; calibrating: boolean }
 
+export type PreparationState = {
+  attendanceRevision: string
+  version: string | null
+  presentEntryIds: number[]
+  absentEntryIds: number[]
+  attendanceConfirmed: boolean
+  attendanceChanged: boolean
+  order: number[] | null
+  formatConfirmed: boolean
+}
+
 export type ConductState = {
   telegram?: Record<number, 'sent' | 'failed' | 'none'>
   tournament: FormatTournament & {
@@ -63,7 +74,7 @@ export type ConductState = {
   }
   format: Format
   hallTables: { id: number; number: number }[]
-  structure: { players: number; groups: number[] | null; bracket: number | null } | null
+  preparation: PreparationState | null
   busyElsewhere: Record<number, string>
   stages: StageView[]
   canCorrect: boolean

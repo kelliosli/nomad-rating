@@ -47,16 +47,19 @@ export function attachGateway(server: Server): WebSocketServer {
     for (const [socket, joined] of rooms) if (joined.has(event.room) && socket.readyState === socket.OPEN) socket.send(payload)
   })
 
-  wss.on('connection', async (socket, req) => {
+  wss.on('connection', (socket, req) => {
     rooms.set(socket, new Set())
-    const user = await userFromToken(cookieValue(req, SESSION_COOKIE)).catch(() => undefined)
-    if (user) rooms.get(socket)?.add(`user:${user.id}`)
+    // Install the listener before session lookup finishes: clients subscribe as soon as the socket opens.
+    const user = userFromToken(cookieValue(req, SESSION_COOKIE)).catch(() => undefined)
+    void user.then((session) => {
+      if (session) rooms.get(socket)?.add(`user:${session.id}`)
+    })
     socket.on('message', async (raw) => {
       try {
         const msg = JSON.parse(String(raw)) as { type?: string; room?: string }
         if (typeof msg.room !== 'string') return
         if (msg.type === 'subscribe') {
-          if (await mayJoin(user, msg.room)) {
+          if (await mayJoin(await user, msg.room)) {
             rooms.get(socket)?.add(msg.room)
             socket.send(JSON.stringify({ type: 'subscribed', room: msg.room }))
           } else socket.send(JSON.stringify({ type: 'error', error: 'room.forbidden', room: msg.room }))
