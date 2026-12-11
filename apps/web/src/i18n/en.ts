@@ -1033,6 +1033,7 @@ export const en: Messages = {
     manageMatches: 'Manage matches',
     attendance: 'Attendance',
     attendanceHint: 'Check in everyone who is in the hall. Confirming closes registration. Only checked-in participants make it into seeding.',
+    checkInAll: 'Check in all',
     confirmAttendance: 'Confirm lineup',
     notCheckedIn: 'Not checked in',
     absent: 'Absent',

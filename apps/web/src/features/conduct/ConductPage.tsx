@@ -156,6 +156,7 @@ function ConductBoard({ canManageFormat }: { canManageFormat: boolean }) {
   )
   const [tab, setTab] = useState<'board' | 'matches'>('board')
   const [stageKey, setStageKey] = useState<string | null>(null)
+  const [showParticipants, setShowParticipants] = useState(false)
   const [sideOpen, setSideOpen] = useState(false)
   const [picked, setPicked] = useState<number | null>(null)
   const [late, setLate] = useState(false)
@@ -183,6 +184,7 @@ function ConductBoard({ canManageFormat }: { canManageFormat: boolean }) {
       {(d) => {
         const base = `/tournaments/${d.tournament.id}`
         const running = d.tournament.status === 'running'
+        const participantsActive = running && showParticipants
         const noShow = async (m: ConductMatch | HallMatch) => {
           const who = await dialog.choose(
             t.conduct.noShowWho,
@@ -342,125 +344,144 @@ function ConductBoard({ canManageFormat }: { canManageFormat: boolean }) {
 
                 {started && tab === 'board' && (
                   <section className="panel conduct-board__main">
-                    {d.stages.length > 1 && (
+                    {(running || d.stages.length > 1) && (
                       <div className="tabs" role="tablist">
                         {d.stages.map((s) => (
                           <button
                             key={s.key}
                             type="button"
                             role="tab"
-                            aria-selected={s.key === stage?.key}
-                            onClick={() => setStageKey(s.key)}
+                            aria-selected={!participantsActive && s.key === stage?.key}
+                            onClick={() => {
+                              setStageKey(s.key)
+                              setShowParticipants(false)
+                            }}
                           >
                             {s.name}
                           </button>
                         ))}
+                        {running && (
+                          <button
+                            type="button"
+                            role="tab"
+                            aria-selected={participantsActive}
+                            onClick={() => {
+                              setPicked(null)
+                              setShowParticipants(true)
+                            }}
+                          >
+                            {t.t.participants}
+                          </button>
+                        )}
                       </div>
                     )}
-                    {running && <OpenEarly base={base} stages={d.stages} run={run} />}
-                    {running && picked != null && <p className="note small">{t.conduct.swapPickHint}</p>}
-                    {stage ? (
-                      <StageBlock
-                        s={stage}
-                        stages={d.stages}
-                        format={d.format as StructureFormat}
-                        heading={d.stages.length === 1}
-                        staff={
-                          running && stage.status === 'running'
-                            ? {
-                                picked,
-                                onPick: async (entryId) => {
-                                  if (picked == null) return setPicked(entryId)
-                                  setPicked(null)
-                                  if (picked !== entryId && (await dialog.confirm(t.conduct.swapConfirm)))
-                                    void run(
-                                      `${base}/stages/${stage.key}/swap`,
-                                      { a: picked, b: entryId },
-                                      t.conduct.swapDone,
-                                    )
-                                },
-                                onGroupOrder: (g) => void setGroupOrder(base, g, run),
-                              }
-                            : undefined
-                        }
-                      />
+                    {participantsActive ? (
+                      <div role="tabpanel" aria-label={t.t.participants}>
+                        <div className="panel__head">
+                          <h2>{t.t.participants}</h2>
+                          <button className="button" onClick={() => setLate(true)}>
+                            {t.conduct.lateTitle}
+                          </button>
+                        </div>
+                        {late && <LateEntry base={base} stages={d.stages} run={run} onClose={() => setLate(false)} />}
+                        {d.entries
+                          .filter((e) => e.status === 'playing')
+                          .map((e) => (
+                            <div key={e.entryId}>
+                              <div className="row row--between">
+                                <span>
+                                  {e.seed}. {e.name}
+                                </span>
+                                <span className="row">
+                                  <button
+                                    className="button button--sm"
+                                    onClick={() => setReplacing(replacing === e.entryId ? null : e.entryId)}
+                                  >
+                                    {t.conduct.replace}
+                                  </button>
+                                  <button
+                                    className="button button--sm"
+                                    title={t.conduct.removeHint}
+                                    onClick={async () => {
+                                      const reason = await ask(t.conduct.removeReason)
+                                      if (reason) void run(`${base}/entries/${e.entryId}/remove`, { reason })
+                                    }}
+                                  >
+                                    {t.conduct.remove}
+                                  </button>
+                                  <button
+                                    className="button button--sm button--danger"
+                                    onClick={async () => {
+                                      const mode = await dialog.choose(t.conduct.withdrawMode, [
+                                        ['annul', t.conduct.withdrawAnnul],
+                                        ['walkover', t.conduct.withdrawWalkover],
+                                      ])
+                                      if (!mode) return
+                                      const reason = await ask(t.conduct.withdrawReason)
+                                      if (reason) void run(`${base}/entries/${e.entryId}/withdraw`, { reason, mode })
+                                    }}
+                                  >
+                                    {t.conduct.withdraw}
+                                  </button>
+                                </span>
+                              </div>
+                              {replacing === e.entryId && (
+                                <div className="stack" style={{ maxWidth: 420 }}>
+                                  <span className="small muted">{t.conduct.replaceHint}</span>
+                                  <PlayerSearch
+                                    onPick={async (p) => {
+                                      const reason = await ask(t.conduct.replaceReason)
+                                      if (
+                                        reason &&
+                                        (await run(`${base}/entries/${e.entryId}/replace`, { playerId: p.id, reason }))
+                                      )
+                                        setReplacing(null)
+                                    }}
+                                  />
+                                </div>
+                              )}
+                            </div>
+                          ))}
+                      </div>
                     ) : (
-                      <p className="empty">{t.conduct.noStructure}</p>
+                      <>
+                        {running && <OpenEarly base={base} stages={d.stages} run={run} />}
+                        {running && picked != null && <p className="note small">{t.conduct.swapPickHint}</p>}
+                        {stage ? (
+                          <StageBlock
+                            s={stage}
+                            stages={d.stages}
+                            format={d.format as StructureFormat}
+                            heading={!running && d.stages.length === 1}
+                            staff={
+                              running && stage.status === 'running'
+                                ? {
+                                    picked,
+                                    onPick: async (entryId) => {
+                                      if (picked == null) return setPicked(entryId)
+                                      setPicked(null)
+                                      if (picked !== entryId && (await dialog.confirm(t.conduct.swapConfirm)))
+                                        void run(
+                                          `${base}/stages/${stage.key}/swap`,
+                                          { a: picked, b: entryId },
+                                          t.conduct.swapDone,
+                                        )
+                                    },
+                                    onGroupOrder: (g) => void setGroupOrder(base, g, run),
+                                  }
+                                : undefined
+                            }
+                          />
+                        ) : (
+                          <p className="empty">{t.conduct.noStructure}</p>
+                        )}
+                      </>
                     )}
                   </section>
                 )}
 
                 {running && tab === 'board' && (
-                  <>
-                    <section className="panel">
-                      <div className="panel__head">
-                        <h2>{t.t.participants}</h2>
-                        <button className="button" onClick={() => setLate(true)}>
-                          {t.conduct.lateTitle}
-                        </button>
-                      </div>
-                      {late && <LateEntry base={base} stages={d.stages} run={run} onClose={() => setLate(false)} />}
-                      {d.entries
-                        .filter((e) => e.status === 'playing')
-                        .map((e) => (
-                          <div key={e.entryId}>
-                            <div className="row row--between">
-                              <span>
-                                {e.seed}. {e.name}
-                              </span>
-                              <span className="row">
-                                <button
-                                  className="button button--sm"
-                                  onClick={() => setReplacing(replacing === e.entryId ? null : e.entryId)}
-                                >
-                                  {t.conduct.replace}
-                                </button>
-                                <button
-                                  className="button button--sm"
-                                  title={t.conduct.removeHint}
-                                  onClick={async () => {
-                                    const reason = await ask(t.conduct.removeReason)
-                                    if (reason) void run(`${base}/entries/${e.entryId}/remove`, { reason })
-                                  }}
-                                >
-                                  {t.conduct.remove}
-                                </button>
-                                <button
-                                  className="button button--sm button--danger"
-                                  onClick={async () => {
-                                    const mode = await dialog.choose(t.conduct.withdrawMode, [
-                                      ['annul', t.conduct.withdrawAnnul],
-                                      ['walkover', t.conduct.withdrawWalkover],
-                                    ])
-                                    if (!mode) return
-                                    const reason = await ask(t.conduct.withdrawReason)
-                                    if (reason) void run(`${base}/entries/${e.entryId}/withdraw`, { reason, mode })
-                                  }}
-                                >
-                                  {t.conduct.withdraw}
-                                </button>
-                              </span>
-                            </div>
-                            {replacing === e.entryId && (
-                              <div className="stack" style={{ maxWidth: 420 }}>
-                                <span className="small muted">{t.conduct.replaceHint}</span>
-                                <PlayerSearch
-                                  onPick={async (p) => {
-                                    const reason = await ask(t.conduct.replaceReason)
-                                    if (
-                                      reason &&
-                                      (await run(`${base}/entries/${e.entryId}/replace`, { playerId: p.id, reason }))
-                                    )
-                                      setReplacing(null)
-                                  }}
-                                />
-                              </div>
-                            )}
-                          </div>
-                        ))}
-                    </section>
-                    <RunningChanges d={d} onDone={state.reload} onError={(text) => setMessage({ ok: false, text })} />
-                  </>
+                  <RunningChanges d={d} onDone={state.reload} onError={(text) => setMessage({ ok: false, text })} />
                 )}
               </div>
               {side && (

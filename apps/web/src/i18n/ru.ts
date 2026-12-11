@@ -1031,6 +1031,7 @@ export const ru = {
     manageMatches: 'Управлять матчами',
     attendance: 'Явка',
     attendanceHint: 'Отметьте тех, кто в зале. После подтверждения состава запись закроется. В посев попадут только те, кто отметился.',
+    checkInAll: 'Отметить всех',
     confirmAttendance: 'Подтвердить состав',
     notCheckedIn: 'Не отметился',
     absent: 'Не в зале',

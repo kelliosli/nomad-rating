@@ -138,6 +138,25 @@ checkinRouter.post(
   }),
 )
 
+/** Mark all eligible entries present before the tournament starts. */
+checkinRouter.post(
+  '/:id/entries/checkin',
+  handler(async (req, res) => {
+    const t = await tournament(intParam(req, 'id'))
+    const user = await requireClubRight(req, t.club_id, 'conduct', { tournamentId: t.id, hallId: t.hall_id })
+    const checkedIn = await db.transaction().execute(async (trx) => {
+      const locked = await trx.selectFrom('tournaments').select('status').where('id', '=', t.id).forUpdate().executeTakeFirstOrThrow()
+      if (!isPreparing(locked.status)) throw conflict('tournament.not_editable')
+      const entries = await trx.selectFrom('entries').select('id')
+        .where('tournament_id', '=', t.id).where('status', '=', 'paid').orderBy('id').forUpdate().execute()
+      for (const entry of entries) await checkIn(trx, entry.id, user.id, t.club_id, 'manual')
+      return entries.length
+    })
+    if (checkedIn) bus.publish(`tournament:${t.id}`, 'tournament.entries_changed', { tournamentId: t.id })
+    res.json({ checkedIn })
+  }),
+)
+
 /** Manual check-in from the participants list (no phone / QR not working); `playerId` marks one team member. */
 checkinRouter.post(
   '/:id/entries/:entryId/checkin',

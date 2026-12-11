@@ -134,11 +134,22 @@ function Attendance({
   const present = preparation.presentEntryIds.length
   const absent = new Set(preparation.absentEntryIds)
   const visible = data.entries.filter((entry) => !['expired', 'cancelled_by_player', 'removed_by_club'].includes(entry.status))
+  const canCheckInAll = visible.some((entry) => entry.status === 'paid')
   return (
     <>
       <div className="panel__head">
         <h3>{t.conduct.attendance}</h3>
-        <span className="chip chip--ok">{t.conduct.presentCount(present)}</span>
+        <div className="row">
+          <span className="chip chip--ok">{t.conduct.presentCount(present)}</span>
+          <button
+            type="button"
+            className="button button--sm"
+            disabled={busy || !canCheckInAll}
+            onClick={() => void run(`${base}/entries/checkin`)}
+          >
+            {t.conduct.checkInAll}
+          </button>
+        </div>
       </div>
       <p className="muted small">{t.conduct.attendanceHint}</p>
       {present >= 2 && present < tournament.minParticipants && (

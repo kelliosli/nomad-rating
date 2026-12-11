@@ -1033,6 +1033,7 @@ export const kk: Messages = {
     manageMatches: 'Матчтарды басқару',
     attendance: 'Қатысуды белгілеу',
     attendanceHint: 'Залдағыларды белгілеңіз. Құрамды растаған соң тіркеу жабылады. Тізімге келген қатысушылар ғана кіреді.',
+    checkInAll: 'Барлығын белгілеу',
     confirmAttendance: 'Құрамды растау',
     notCheckedIn: 'Белгіленбеген',
     absent: 'Залда жоқ',
