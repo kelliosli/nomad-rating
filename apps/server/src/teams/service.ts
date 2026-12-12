@@ -12,6 +12,7 @@ import { badRequest, conflict, forbidden, notFound, unprocessable } from '../htt
 import { notify } from '../notify/index.ts'
 import { startPayment } from '../payments/service.ts'
 import { eligibility } from '../modules/tournaments.ts'
+import { schemeOf } from './meeting.ts'
 import { teamSeedRating } from './ratings.ts'
 
 type Trx = Transaction<Database>
@@ -25,12 +26,12 @@ export async function loadTeam(trx: Trx, teamId: number) {
 }
 
 export const activeMembers = async (trx: Trx, teamId: number): Promise<number[]> =>
-  (await trx.selectFrom('team_members').select('player_id').where('team_id', '=', teamId).where('status', '=', 'active').orderBy('joined_at').execute()).map((r) => r.player_id)
+  (await trx.selectFrom('team_members').select('player_id').where('team_id', '=', teamId).where('status', '=', 'active').orderBy('joined_at').orderBy('role').orderBy('player_id').execute()).map((r) => r.player_id)
 
 export async function createTeam(
   trx: Trx,
   captainPlayerId: number,
-  input: { kind: 'pair' | 'team'; name: string; minSize?: number; maxSize?: number; approveJoins?: boolean; payer?: 'captain' | 'each'; copiedFrom?: number },
+  input: { kind: 'pair' | 'team'; name: string; minSize?: number; maxSize?: number; approveJoins?: boolean; payer?: 'captain' | 'each'; copiedFrom?: number; tournamentId?: number },
   actorUserId: number | null,
 ) {
   const min = input.kind === 'pair' ? 2 : (input.minSize ?? 3)
@@ -47,6 +48,7 @@ export async function createTeam(
       approve_joins: input.approveJoins ?? false,
       payer: input.payer ?? 'captain',
       copied_from: input.copiedFrom ?? null,
+      tournament_id: input.tournamentId ?? null,
     })
     .returningAll()
     .executeTakeFirstOrThrow()
@@ -121,7 +123,7 @@ export async function addMember(trx: Trx, teamId: number, playerId: number, acto
 
 /** Joining by the share link: direct, or a request the captain approves (D-3). */
 export async function joinByLink(trx: Trx, token: string, actor: { userId: number; playerId: number }) {
-  const team = await trx.selectFrom('teams').selectAll().where('join_token', '=', token).executeTakeFirst()
+  const team = await trx.selectFrom('teams').selectAll().where('join_token', '=', token).where('tournament_id', 'is', null).executeTakeFirst()
   if (!team) throw notFound('team.not_found')
   if (team.approve_joins) return { status: 'requested' as const, invitation: await invite(trx, team.id, actor.playerId, actor, 'request'), teamId: team.id }
   const members = await activeMembers(trx, team.id)
@@ -144,6 +146,7 @@ async function openEntries(trx: Trx, teamId: number) {
 
 /** D-6: after registration closes the roster of a registered team is frozen (the organiser may still edit it). */
 export async function assertRosterChangeAllowed(trx: Trx, teamId: number, byClub = false) {
+  if ((await loadTeam(trx, teamId)).tournament_id != null) throw conflict('team.roster_locked')
   if (byClub) return
   const closed = (await openEntries(trx, teamId)).some((e) => e.t_status !== 'published' || (e.registration_closes_at != null && e.registration_closes_at < new Date()))
   if (closed) throw conflict('team.roster_locked')
@@ -259,7 +262,7 @@ export async function teamEligibility(trx: Trx, t: Tournament, kind: 'pair' | 't
   return [...errors]
 }
 
-async function overlappingMembers(trx: Trx, t: Tournament, roster: number[], teamId: number) {
+export async function overlappingMembers(trx: Trx, t: Tournament, roster: number[], teamId: number) {
   if (!roster.length) return []
   const rows = await trx
     .selectFrom('entries as e')
@@ -278,16 +281,36 @@ async function overlappingMembers(trx: Trx, t: Tournament, roster: number[], tea
 export type TeamRegisterResult = { entryId: number; status: EntryStatus }
 
 /** Captain registers the pair/team. Below the minimum roster the entry waits in 'assembling' without a place. */
-export async function registerTeam(trx: Trx, tournamentId: number, teamId: number, actor: { userId: number | null; playerId: number | null }, options: { byClub?: boolean } = {}): Promise<TeamRegisterResult> {
+export async function registerTeam(trx: Trx, tournamentId: number, teamId: number, actor: { userId: number | null; playerId: number | null }, options: { byClub?: boolean; categoryPair?: boolean } = {}): Promise<TeamRegisterResult> {
   const t = await trx.selectFrom('tournaments').selectAll().where('id', '=', tournamentId).forUpdate().executeTakeFirstOrThrow()
   const team = await loadTeam(trx, teamId)
+  if (team.tournament_id != null && team.tournament_id !== t.id) throw badRequest('entry.wrong_team_kind')
   if (!options.byClub && team.captain_player_id !== actor.playerId) throw forbidden('team.captain_only')
   if ((t.type === 'doubles' ? 'pair' : t.type === 'team' ? 'team' : null) !== team.kind) throw badRequest('entry.wrong_team_kind')
   if (t.status !== 'published' && !(options.byClub && t.status === 'registration_closed')) throw conflict('entry.registration_closed')
   if (!options.byClub && t.registration_closes_at && t.registration_closes_at < new Date()) throw conflict('entry.registration_closed')
-  const existing = await trx.selectFrom('entries').select('id').where('tournament_id', '=', t.id).where('team_id', '=', teamId).where('status', 'in', [...ENTRY_ACTIVE]).executeTakeFirst()
-  if (existing) throw conflict('entry.already_registered')
+  const existing = await trx.selectFrom('entries').select(['id', 'status', 'hold_until']).where('tournament_id', '=', t.id).where('team_id', '=', teamId).where('status', 'in', [...ENTRY_ACTIVE]).executeTakeFirst()
+  if (existing && existing.status !== 'invited') throw conflict('entry.already_registered')
+  if (!existing && t.type === 'doubles' && !options.byClub && !options.categoryPair) {
+    throw conflict('entry.pair_invitation_required')
+  }
   const roster = await activeMembers(trx, teamId)
+  if (!options.byClub && team.kind === 'team') {
+    const scheme = schemeOf(t)
+    if (roster.length < Math.max(team.min_size, scheme.slots)) throw conflict('entry.team_incomplete')
+    if (scheme.slotGenders?.length) {
+      const players = await trx.selectFrom('players').select('gender').where('id', 'in', roster).execute()
+      for (const gender of ['m', 'f'] as const) {
+        if (players.filter((p) => p.gender === gender).length < scheme.slotGenders.filter((slot) => slot === gender).length) {
+          throw conflict('entry.team_lineup_gender')
+        }
+      }
+    }
+  }
+  if (existing) {
+    if (!existing.hold_until || existing.hold_until <= new Date()) throw conflict('team.invitation_expired')
+    return { entryId: existing.id, status: await confirmTeamEntry(trx, existing.id, actor.userId) }
+  }
   if ((await otherTeamClash(trx, t.id, roster, teamId)).length) throw conflict('team.in_other_team')
   const row = await trx
     .insertInto('entries')
@@ -307,14 +330,19 @@ export async function confirmTeamEntry(trx: Trx, entryId: number, actorUserId: n
   const entry = await trx.selectFrom('entries').selectAll().where('id', '=', entryId).forUpdate().executeTakeFirstOrThrow()
   const t = await trx.selectFrom('tournaments').selectAll().where('id', '=', entry.tournament_id).executeTakeFirstOrThrow()
   const team = await loadTeam(trx, entry.team_id!)
-  const roster = await activeMembers(trx, team.id)
+  const roster = entry.status === 'invited' && team.kind === 'pair' ? entry.roster ?? [] : await activeMembers(trx, team.id)
+  if (roster.length < team.min_size) throw conflict('entry.team_incomplete')
+  await trx.selectFrom('players').select('id').where('id', 'in', roster).orderBy('id').forNoKeyUpdate().execute()
   const errors = await teamEligibility(trx, t, team.kind, roster)
   if (errors.length) throw unprocessable('entry.not_eligible', errors)
   const clash = await overlappingMembers(trx, t, roster, team.id)
   if (clash.length) throw conflict('entry.overlapping_tournament', clash)
   if ((await otherTeamClash(trx, t.id, roster, team.id)).length) throw conflict('team.in_other_team')
-  const taken = await trx.selectFrom('entries').select((eb) => eb.fn.countAll<number>().as('n')).where('tournament_id', '=', t.id).where('status', 'in', [...ENTRY_OCCUPYING]).executeTakeFirstOrThrow()
+  const taken = await trx.selectFrom('entries').select((eb) => eb.fn.countAll<number>().as('n')).where('tournament_id', '=', t.id).where('id', '<>', entryId)
+    .where((eb) => eb.or([eb('status', 'in', [...ENTRY_OCCUPYING]), eb.and([eb('status', '=', 'invited'), eb('hold_until', '>', new Date())])]))
+    .executeTakeFirstOrThrow()
   if (Number(taken.n) >= t.max_participants) {
+    if (t.settings.waitlist === false || entry.status === 'invited') throw conflict('entry.no_places')
     const last = await trx.selectFrom('entries').select((eb) => eb.fn.max<number>('waitlist_position').as('p')).where('tournament_id', '=', t.id).executeTakeFirst()
     await trx.updateTable('entries').set({ status: 'waitlist', waitlist_position: (last?.p ?? 0) + 1, roster, updated_at: new Date() }).where('id', '=', entryId).execute()
     return 'waitlist'

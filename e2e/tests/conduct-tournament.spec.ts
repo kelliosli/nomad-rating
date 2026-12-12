@@ -49,7 +49,7 @@ test('a small round-robin tournament is run from the conduct screen and rated', 
   await page.getByRole('link', { name: 'Подготовить турнир' }).click()
   const confirm = page.getByRole('button', { name: 'Подтвердить состав' })
   const saveSeeding = page.getByRole('button', { name: 'Сохранить посев' })
-  const saveFormat = page.getByRole('button', { name: 'Сохранить формат' })
+  const saveFormat = page.getByRole('button', { name: 'Продолжить', exact: true })
   await expect(page.getByRole('button', { name: '3. Формат турнира' })).toBeDisabled()
   await expect(page.getByText('В зале: 3')).toBeVisible()
   await confirm.click()

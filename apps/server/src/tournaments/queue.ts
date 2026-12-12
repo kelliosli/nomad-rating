@@ -4,6 +4,7 @@ import { sql } from 'kysely'
 import { matchRulesFor, planQueue } from '@nomad/engine'
 import { db } from '../db/index.ts'
 import type { CallResponses, Tournament } from '../db/types.ts'
+import { tournamentEntryName } from './entry-name.ts'
 import { playerName } from '../modules/players.ts'
 import { entryPlayers, siblingActivity } from './busy.ts'
 import { teamSeedRating } from '../teams/ratings.ts'
@@ -17,14 +18,14 @@ async function context(t: Tournament) {
     .innerJoin('players as p', 'p.id', 'e.player_id')
     .leftJoin('teams as tm', 'tm.id', 'e.team_id')
     .leftJoin('player_ratings as r', (j) => j.onRef('r.player_id', '=', 'p.id').on('r.kind', '=', 'singles'))
-    .select(['e.id', 'e.status', 'e.seed', 'e.checked_in_at', 'e.rating_at_start', 'e.roster', 'e.checked_in_players', 'p.id as player_id', 'p.user_id', 'p.first_name', 'p.last_name', 'p.start_level', 'r.rating', 'tm.name as team_name'])
+    .select(['e.id', 'e.status', 'e.seed', 'e.checked_in_at', 'e.rating_at_start', 'e.roster', 'e.checked_in_players', 'p.id as player_id', 'p.user_id', 'p.first_name', 'p.last_name', 'p.start_level', 'r.rating', tournamentEntryName().as('entry_name')])
     .where('e.tournament_id', '=', t.id)
     .execute()
   const memberIds = [...new Set(entries.flatMap((e) => e.roster ?? []))]
   const members = memberIds.length ? await db.selectFrom('players').select(['id', 'first_name', 'last_name']).where('id', 'in', memberIds).execute() : []
   const memberName = new Map(members.map((p) => [p.id, playerName(p)]))
   const side = new Map<number, MatchSide>(
-    entries.map((e) => [e.id, { entryId: e.id, playerId: e.player_id, userId: e.user_id, name: playerName(e), rating: e.rating_at_start ?? e.rating, startLevel: e.start_level }]),
+    entries.map((e) => [e.id, { entryId: e.id, playerId: e.player_id, userId: e.user_id, name: t.type === 'doubles' ? e.entry_name : playerName(e), rating: e.rating_at_start ?? e.rating, startLevel: e.start_level }]),
   )
   const matches = await db.selectFrom('matches').selectAll().where('tournament_id', '=', t.id).orderBy('number').execute()
   const tableNumber = new Map(tables.map((x) => [x.id, x.number]))
@@ -65,7 +66,7 @@ export async function conductState(t: Tournament) {
   const seats = await Promise.all(entries.map(async (entry) => ({
     entryId: entry.id,
     playerId: entry.player_id,
-    name: entry.team_name ?? playerName(entry),
+    name: entry.entry_name,
     status: entry.status,
     seed: entry.seed,
     checkedInAt: entry.checked_in_at,

@@ -9,7 +9,8 @@ import { json } from '../db/index.ts'
 import type { Database, Match, Stage, Tournament, TournamentDraft } from '../db/types.ts'
 import { audit } from '../audit.ts'
 import { badRequest, conflict, unprocessable } from '../http/errors.ts'
-import { playerName } from '../modules/players.ts'
+import { requirePreparation } from './preparation.ts'
+import { tournamentEntryName } from './entry-name.ts'
 import { teamSeedRating } from '../teams/ratings.ts'
 import {
   dependentMatches,
@@ -60,15 +61,24 @@ export async function generateDraft(
 ): Promise<TournamentDraft> {
   const t = await loadTournament(trx, tournamentId)
   if (!BEFORE_START.includes(t.status)) throw conflict('draft.already_started')
+  const preparation = t.type === 'doubles' && options.presentOnly && t.preparation?.formatConfirmed
+    ? await requirePreparation(trx, t, t.preparation.version) : null
   const seeded = await seededEntries(
     trx,
     t,
-    options.presentOnly ? presentStatuses(t) : ['awaiting_payment', 'paid', 'checked_in'],
+    preparation ? ['checked_in'] : options.presentOnly ? presentStatuses(t) : ['awaiting_payment', 'paid', 'checked_in'],
   )
+  if (preparation?.order) {
+    const positions = new Map(preparation.order.map((id, index) => [id, index]))
+    seeded.sort((a, b) => positions.get(Number(a.id))! - positions.get(Number(b.id))!)
+  }
   if (seeded.length < 2) throw unprocessable('draft.too_few_players', { players: seeded.length })
   const spec = t.format.stages[0]!
   let draft: TournamentDraft
-  const base = { stage: spec.id, generatedAt: new Date().toISOString(), entries: seeded.map((p) => Number(p.id)) }
+  const base = {
+    stage: spec.id, generatedAt: new Date().toISOString(), entries: seeded.map((p) => Number(p.id)),
+    ...(preparation && { preparationVersion: preparation.version }),
+  }
   if (spec.kind === 'groups' || spec.kind === 'round_robin') {
     if (seeded.length < 3 && spec.kind === 'groups')
       throw unprocessable('draft.too_few_players', { players: seeded.length })
@@ -298,7 +308,7 @@ export async function draftView(trx: Pick<Trx, 'selectFrom'>, t: Tournament, sta
       'p.last_name',
       'p.start_level',
       'r.rating',
-      'tm.name as team_name',
+      tournamentEntryName().as('entry_name'),
     ])
     .where('e.tournament_id', '=', t.id)
     .execute()
@@ -308,7 +318,7 @@ export async function draftView(trx: Pick<Trx, 'selectFrom'>, t: Tournament, sta
       ? {
           entryId: e.id,
           playerId: e.player_id,
-          name: e.team_name ?? playerName(e),
+          name: e.entry_name,
           rating: e.rating ?? e.start_level,
           status: e.status,
         }
@@ -318,6 +328,7 @@ export async function draftView(trx: Pick<Trx, 'selectFrom'>, t: Tournament, sta
   return {
     published: Boolean(t.draft_published_at),
     generatedAt: draft.generatedAt,
+    preparationVersion: draft.preparationVersion,
     stage: draft.stage,
     kind: t.format.stages.find((s) => s.id === draft.stage)?.kind ?? null,
     warnings: staff ? draft.warnings : [],

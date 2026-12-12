@@ -1,3 +1,4 @@
+import { EntryName } from '../tournaments/EntryName.tsx'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { api } from '../../api/client.ts'
@@ -6,6 +7,7 @@ import { useApi, useRoom } from '../../app/hooks.ts'
 import { errorText, t } from '../../i18n/index.ts'
 import { formatDateTime, formatDuration, formatTenge } from '../../i18n/format.ts'
 import { Async, StatusChip } from '../../ui/kit.tsx'
+import { PairOrganizer } from '../conduct/PairOrganizer.tsx'
 import { SavedCategories, TournamentForm } from '../conduct/TournamentForm.tsx'
 import type { TournamentInput } from '../conduct/TournamentForm.tsx'
 import { RegistrationQr } from '../tournaments/ShareBox.tsx'
@@ -165,7 +167,7 @@ function Entries({
               <tr key={p.entryId}>
                 <td className="rank">{p.waitlistPosition ?? i + 1}</td>
                 <td>
-                  <Link to={`/players/${p.playerId}`}>{p.name}</Link> <span className="muted small">{p.city}</span>
+                  <EntryName entry={p} linkPlayer={d.type === 'singles'} /> <span className="muted small">{p.city}</span>
                 </td>
                 <td className="num muted">{p.birthYear}</td>
                 <td className="num">{p.rating ?? p.startLevel}</td>
@@ -268,7 +270,11 @@ function RegistrationPanel({ d, run, onChanged }: {
         <div id="registration-category-panel" role="tabpanel" className="stack">
           {selected ? (
             <>
-              {(selected.status === 'published' || selected.status === 'registration_closed') && (
+              {selected.type === 'doubles' && (selected.status === 'published' || selected.status === 'registration_closed') && (
+                <PairOrganizer key={`pair-organizer-${selected.id}`} id={selected.id} reload={() => { selectedState.reload(); onChanged() }}
+                  entries={selected.participants.map((entry) => ({ ...entry, members: entry.pairMembers ?? [] }))} />
+              )}
+              {selected.type === 'singles' && (selected.status === 'published' || selected.status === 'registration_closed') && (
                 <div className="stack" style={{ maxWidth: 520 }}>
                   <div className="row row--between">
                     <h3>{t.m.addManually}</h3>
@@ -282,7 +288,7 @@ function RegistrationPanel({ d, run, onChanged }: {
                   />
                 </div>
               )}
-              {creating && (
+              {creating && selected.type === 'singles' && (
                 <NewPlayer
                   onClose={() => setCreating(false)}
                   onCreated={(code, id) => {
@@ -291,7 +297,7 @@ function RegistrationPanel({ d, run, onChanged }: {
                   }}
                 />
               )}
-              <Entries key={selected.id} d={selected} run={runForSelected} />
+              <Entries key={`entries-${selected.id}`} d={selected} run={runForSelected} />
             </>
           ) : selectedState.error ? (
             <div className="note note--error row row--between">
@@ -314,7 +320,6 @@ function RegistrationPanel({ d, run, onChanged }: {
 export function ManageTournamentPage() {
   const { id } = useParams()
   const { club, can } = useClub()
-  const navigate = useNavigate()
   const state = useApi<TournamentDetail & TournamentInput>(`/tournaments/${id}`)
   useRoom(`tournament:${id}`, state.reload)
   const [tab, setTab] = useState<'info' | 'tournament'>('info')

@@ -8,7 +8,7 @@ import { useApi } from '../../app/hooks.ts'
 import { errorText, t } from '../../i18n/index.ts'
 import { Async, Field, Seg, StatusChip } from '../../ui/kit.tsx'
 
-type Member = { id: number; name: string; photoUrl: string | null; hasAccount: boolean; birthYear: number; region: string | null; role: string; singles: number | null; doubles: number | null }
+type Member = { id: number; name: string; gender: 'm' | 'f'; photoUrl: string | null; hasAccount: boolean; birthYear: number; region: string | null; role: string; singles: number | null; doubles: number | null }
 export type Team = {
   id: number
   kind: 'pair' | 'team'
@@ -25,8 +25,8 @@ export type Team = {
   invitations: { id: number; playerId: number; name: string; direction: string; status: string; expiresAt: string }[]
   entries: { id: number; status: string; slug: string; title: string; startsAt: string }[]
 }
-type Mine = { teams: Team[]; invitations: { id: number; teamId: number; name: string; kind: string; captain: string; expiresAt: string }[] }
-type Found = { id: number; name: string; photoUrl: string | null; birthYear: number; region: string | null; city: string | null; rating: number | null }
+export type Mine = { teams: Team[]; invitations: { id: number; teamId: number; name: string; kind: string; captain: string; expiresAt: string }[] }
+type Found = { id: number; name: string; hasAccount: boolean; photoUrl: string | null; birthYear: number; region: string | null; city: string | null; rating: number | null }
 
 function useAction(reload: () => void) {
   const [error, setError] = useState('')
@@ -45,32 +45,69 @@ function useAction(reload: () => void) {
 const post = (path: string, json: unknown = {}) => api(path, { method: 'POST', json })
 const time = (iso: string) => new Date(iso).toLocaleString(intlTag, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 
-function InviteSearch({ team, onDone }: { team: Team; onDone: () => void }) {
+export function InvitationPlayerSearch({ excluded, onPick, disabled, accountOnly = false, actionLabel = t.teams.invite }: {
+  excluded: number[]
+  onPick: (id: number) => void
+  disabled?: boolean
+  accountOnly?: boolean
+  actionLabel?: string
+}) {
   const [q, setQ] = useState('')
-  const [found, setFound] = useState<Found[]>([])
+  const [results, setResults] = useState<{ query: string; players: Found[] | null } | null>(null)
+  const query = q.trim()
   useEffect(() => {
-    if (q.trim().length < 2) return setFound([])
-    const id = setTimeout(() => void api<Found[]>(`/teams/players?q=${encodeURIComponent(q.trim())}`).then(setFound).catch(() => setFound([])), 300)
-    return () => clearTimeout(id)
-  }, [q])
-  const { error, run } = useAction(onDone)
+    if (query.length < 2) return
+    const controller = new AbortController()
+    const id = setTimeout(() => {
+      void api<Found[]>(`/teams/players?q=${encodeURIComponent(query)}`, { signal: controller.signal })
+        .then((players) => { if (!controller.signal.aborted) setResults({ query, players }) })
+        .catch(() => { if (!controller.signal.aborted) setResults({ query, players: null }) })
+    }, 250)
+    return () => {
+      clearTimeout(id)
+      controller.abort()
+    }
+  }, [query])
+  const matches = results?.query === query ? results : null
+  const players = matches?.players?.filter((player) => !excluded.includes(player.id)) ?? []
   return (
     <div className="stack">
-      <input type="search" placeholder={t.teams.searchPlayer} value={q} onChange={(e) => setQ(e.target.value)} />
-      {found.map((p) => (
-        <div key={p.id} className="row row--between">
-          <span className="withava">
-            <span>
-              {p.name} <span className="muted small">· {[p.region ?? p.city, p.birthYear, p.rating].filter(Boolean).join(' · ')}</span>
-            </span>
-          </span>
-          <button className="button button--sm" disabled={team.members.some((m) => m.id === p.id)} onClick={() => void run(() => post(`/teams/${team.id}/invitations`, { playerId: p.id }))}>
-            {t.teams.invite}
-          </button>
+      <input type="search" aria-label={t.teams.searchPlayer} placeholder={t.teams.searchPlayer} maxLength={60} value={q}
+        onChange={(e) => { setQ(e.target.value); if (e.target.value.trim() !== query) setResults(null) }} />
+      {query.length >= 2 && (
+        <div aria-live="polite">
+          {players.length > 0 ? (
+            <ul className="suggest invite-suggestions" aria-label={t.teams.searchPlayer}>
+              {players.map((player) => (
+                <li key={player.id} className="row row--between">
+                  <span>
+                    <b>{player.name}</b>
+                    <small className="muted">{[player.city ?? player.region, player.birthYear, player.rating].filter((value) => value != null).join(' · ')}</small>
+                  </span>
+                  {accountOnly && !player.hasAccount ? (
+                    <small className="muted">{t.teams.searchNoAccount}</small>
+                  ) : (
+                    <button type="button" disabled={disabled} aria-label={`${actionLabel} ${player.name}`}
+                      onClick={() => onPick(player.id)}>{actionLabel}</button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          ) : <p className="muted small">{!matches ? t.teams.searchLoading : matches.players ? t.teams.searchEmpty : t.common.loadError}</p>}
         </div>
-      ))}
-      {error && <p className="note note--error">{error}</p>}
+      )}
     </div>
+  )
+}
+
+export function InviteSearch({ team, onDone, accountOnly }: { team: Team; onDone: () => void; accountOnly?: boolean }) {
+  const { error, run } = useAction(onDone)
+  const excluded = [...team.members.map((member) => member.id), ...team.invitations.filter((inv) => inv.status === 'sent' && Date.parse(inv.expiresAt) > Date.now()).map((inv) => inv.playerId)]
+  return (
+    <>
+      <InvitationPlayerSearch accountOnly={accountOnly} excluded={excluded} onPick={(playerId) => void run(() => post(`/teams/${team.id}/invitations`, { playerId }))} />
+      {error && <p className="note note--error">{error}</p>}
+    </>
   )
 }
 
@@ -405,65 +442,24 @@ export function JoinTeam() {
 type StageLite = { kind: string; groups?: { matches: MatchLite[] }[]; matches?: MatchLite[] }
 type MatchLite = { id: number; number: number; status: string; home?: { name: string } | null; away?: { name: string } | null; setsHome: number | null; setsAway: number | null }
 
-/** Tournament page block for doubles / team tournaments: captain registers a team, meetings link to their screen. */
-export function TeamTournamentBlock({ d, reload }: { d: { id: number; type: string; status: string; structure: StageLite[] | null; participants: object[] }; reload: () => void }) {
-  const { me } = useSession()
-  const mine = useApi<Mine>(me.player ? '/teams/my' : null)
-  const [teamId, setTeamId] = useState<number | null>(null)
-  const { error, run } = useAction(() => {
-    reload()
-    mine.reload()
-  })
-  const kind = d.type === 'doubles' ? 'pair' : 'team'
-  const options = (mine.data?.teams ?? []).filter((x) => x.kind === kind && x.isCaptain && !d.participants.some((p) => (p as { teamId?: number | null }).teamId === x.id))
-  const meetings = d.type === 'team' ? (d.structure ?? []).flatMap((s) => (s.groups ? s.groups.flatMap((g) => g.matches) : (s.matches ?? []))).filter((m) => m.home && m.away) : []
+/** Team meetings on the public tournament page. */
+export function TeamTournamentBlock({ d }: { d: { id: number; structure: StageLite[] | null } }) {
+  const meetings = (d.structure ?? []).flatMap((s) => s.groups ? s.groups.flatMap((g) => g.matches) : (s.matches ?? [])).filter((m) => m.home && m.away)
+  if (!meetings.length) return null
   return (
     <section className="panel stack">
-      {d.status === 'published' && me.player && (
-        <>
-          <h2>{t.teams.registerAs}</h2>
-          {options.length ? (
-            <div className="row">
-              <select value={teamId ?? ''} onChange={(e) => setTeamId(Number(e.target.value))}>
-                <option value="">—</option>
-                {options.map((o) => (
-                  <option key={o.id} value={o.id}>
-                    {o.name} · {o.members.length}/{o.minSize}
-                  </option>
-                ))}
-              </select>
-              <button className="button button--primary" disabled={!teamId} onClick={() => void run(() => post(`/tournaments/${d.id}/team-entries`, { teamId }))}>
-                {t.teams.register}
-              </button>
-            </div>
-          ) : (
-            <p className="note">
-              {t.teams.noTeams} <Link to="/me/teams">{t.teams.title}</Link>
-            </p>
-          )}
-        </>
-      )}
-      {meetings.length > 0 && (
-        <>
-          <h2>{t.teams.meetings}</h2>
-          <ul className="stack">
-            {meetings.map((m) => (
-              <li key={m.id} className="row row--between">
-                <span>
-                  №{m.number} · {m.home?.name} — {m.away?.name} {m.setsHome != null && `· ${m.setsHome}:${m.setsAway}`}
-                </span>
-                <span className="row">
-                  <StatusChip status={m.status} />
-                  <Link className="button button--sm" to={`/meeting/${d.id}/${m.id}`}>
-                    {t.teams.open}
-                  </Link>
-                </span>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-      {error && <p className="note note--error">{error}</p>}
+      <h2>{t.teams.meetings}</h2>
+      <ul className="stack">
+        {meetings.map((m) => (
+          <li key={m.id} className="row row--between">
+            <span>№{m.number} · {m.home?.name} — {m.away?.name} {m.setsHome != null && `· ${m.setsHome}:${m.setsAway}`}</span>
+            <span className="row">
+              <StatusChip status={m.status} />
+              <Link className="button button--sm" to={`/meeting/${d.id}/${m.id}`}>{t.teams.open}</Link>
+            </span>
+          </li>
+        ))}
+      </ul>
     </section>
   )
 }

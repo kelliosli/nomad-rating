@@ -1,5 +1,5 @@
-// A tournament day with several categories: categories and all participants on one page, registration
-// into several categories at once. Each category opens as an ordinary tournament page.
+import { EntryName } from './EntryName.tsx'
+// A tournament day lists all categories, with bulk registration for singles.
 
 import { useState } from 'react'
 import { Link, useLocation } from 'react-router'
@@ -9,6 +9,7 @@ import { useSession } from '../../app/auth.tsx'
 import { errorText, t } from '../../i18n/index.ts'
 import { formatDate, formatTenge, formatTime, restrictionLabel } from '../../i18n/format.ts'
 import { Modal, StatusChip } from '../../ui/kit.tsx'
+import { registrationIsOpen } from './GroupRegistration.tsx'
 import { RegistrationQr, ShareBox } from './ShareBox.tsx'
 
 export const categoryName = (c: Pick<TournamentCategory, 'name'>) => c.name ?? t.cat.main
@@ -22,7 +23,11 @@ function RegisterCategories({ d, reload }: { d: TournamentDetail; reload: () => 
   const [busy, setBusy] = useState(false)
   const [errors, setErrors] = useState<string[]>([])
   const [done, setDone] = useState(false)
-  const openable = d.categories.filter((c) => c.status === 'published' && !c.myStatus)
+  const canRegister = (c: TournamentCategory) => registrationIsOpen(c) && !c.myStatus && (c.taken < c.maxParticipants || c.waitlist)
+  const openable = d.categories.some(canRegister)
+  const showCategories = openable || d.categories.some((c) => c.type === 'doubles')
+  const asPlayer = new URLSearchParams(location.search).get('view') === 'public'
+  const registrationLink = (c: TournamentCategory) => `${categoryLink(c)}${c.isMain ? '&' : '?'}register=1${asPlayer ? '&view=public' : ''}`
   const mine = d.categories.filter((c) => c.myStatus)
 
   const submit = async () => {
@@ -30,7 +35,7 @@ function RegisterCategories({ d, reload }: { d: TournamentDetail; reload: () => 
     setBusy(true)
     setErrors([])
     const failed: string[] = []
-    for (const c of d.categories.filter((x) => picked.has(x.id))) {
+    for (const c of d.categories.filter((x) => x.type === 'singles' && picked.has(x.id))) {
       try {
         await api(`/tournaments/${c.id}/entries`, { method: 'POST' })
       } catch (e) {
@@ -49,17 +54,17 @@ function RegisterCategories({ d, reload }: { d: TournamentDetail; reload: () => 
     <aside className="panel stack">
       {mine.length > 0 && (
         <p className="note note--ok">
-          {t.t.youIn}: {mine.map(categoryName).join(', ')}
+          {mine.map((category) => `${categoryName(category)} · ${t.t.entryStatus[category.myStatus!] ?? category.myStatus}`).join(', ')}
         </p>
       )}
       {done && <p className="note note--ok">{t.cat.done}</p>}
       {!me.user ? (
-        <Link className="button button--primary button--block" to="/login" state={{ from: location.pathname }}>
+        <Link className="button button--primary button--block" to="/login" state={{ from: location.pathname + location.search }}>
           {t.t.loginToRegister}
         </Link>
       ) : !me.player ? (
         <p className="note">{t.errors['player.profile_required']}</p>
-      ) : openable.length ? (
+      ) : showCategories ? (
         <button className="button button--primary button--block" onClick={() => setOpen(true)}>
           {t.cat.register}
         </button>
@@ -71,7 +76,32 @@ function RegisterCategories({ d, reload }: { d: TournamentDetail; reload: () => 
         <Modal title={t.cat.choose} onClose={() => setOpen(false)}>
           <div className="stack">
             {d.categories.map((c) => {
-              const disabled = c.status !== 'published' || Boolean(c.myStatus)
+              const disabled = !canRegister(c)
+              const availability = c.myStatus ? t.t.entryStatus[c.myStatus] ?? c.myStatus
+                : !registrationIsOpen(c) ? t.cat.closed : c.taken >= c.maxParticipants ? c.waitlist ? t.t.waitlist : t.t.full : null
+              const details = (
+                <span>
+                  <b>{categoryName(c)}</b>{' '}
+                  <span className="muted small">
+                    · {formatTime(c.startsAt)} · {c.fee ? formatTenge(c.fee) : t.common.free}
+                    {' · '}{t.t.taken(c.taken, c.maxParticipants)}
+                    {restrictionLabel(c.restrictions) && ` · ${restrictionLabel(c.restrictions)}`}
+                  </span>
+                </span>
+              )
+              if (c.type !== 'singles') {
+                return (
+                  <div key={c.id} className="row row--between">
+                    <span>{details} · {c.type === 'doubles' ? t.adminT.types.doubles : t.adminT.types.team}</span>
+                    <span className="row">
+                      {availability && <span className="chip">{availability}</span>}
+                      {(!disabled || c.type === 'doubles') && (
+                        <Link className="button button--sm" aria-label={`${t.cat.open} ${categoryName(c)}`} to={registrationLink(c)}>{t.cat.open}</Link>
+                      )}
+                    </span>
+                  </div>
+                )
+              }
               return (
                 <label key={c.id} className="check row row--between">
                   <span className="row">
@@ -86,16 +116,10 @@ function RegisterCategories({ d, reload }: { d: TournamentDetail; reload: () => 
                         setPicked(next)
                       }}
                     />
-                    <span>
-                      <b>{categoryName(c)}</b>{' '}
-                      <span className="muted small">
-                        · {formatTime(c.startsAt)}
-                        {restrictionLabel(c.restrictions) ? ` · ${restrictionLabel(c.restrictions)}` : ''} · {t.t.taken(c.taken, c.maxParticipants)}
-                      </span>
-                    </span>
+                    {details}
                   </span>
                   <span className="chip">
-                    {c.myStatus ? t.cat.registered : c.status !== 'published' ? t.cat.closed : c.fee ? formatTenge(c.fee) : t.common.free}
+                    {availability ?? (c.fee ? formatTenge(c.fee) : t.common.free)}
                   </span>
                 </label>
               )
@@ -105,10 +129,11 @@ function RegisterCategories({ d, reload }: { d: TournamentDetail; reload: () => 
                 {e}
               </p>
             ))}
-            <button className="button button--primary" disabled={busy} onClick={() => void submit()}>
-              {t.cat.submit}
-              {picked.size ? ` · ${picked.size}` : ''}
-            </button>
+            {d.categories.some((c) => c.type === 'singles' && canRegister(c)) && (
+              <button className="button button--primary" disabled={busy || !picked.size} onClick={() => void submit()}>
+                {t.cat.submit}{picked.size ? ` · ${picked.size}` : ''}
+              </button>
+            )}
           </div>
         </Modal>
       )}
@@ -224,10 +249,10 @@ export function EventView({ d, reload, admin }: { d: TournamentDetail; reload: (
                     </thead>
                     <tbody>
                       {d.eventParticipants.map((p, i) => (
-                        <tr key={p.playerId} className={p.playerId === me.player?.id ? 'is-me' : ''}>
+                        <tr key={p.key} className={p.playerId === me.player?.id ? 'is-me' : ''}>
                           <td className="rank">{i + 1}</td>
                           <td>
-                            <Link to={`/players/${p.playerId}`}>{p.name}</Link> <span className="muted small">{p.city}</span>
+                            <EntryName entry={p} linkPlayer={!p.isTeamEntry} /> <span className="muted small">{p.city}</span>
                           </td>
                           <td className="num">
                             {p.rating ?? p.startLevel}
@@ -276,7 +301,7 @@ export function EventView({ d, reload, admin }: { d: TournamentDetail; reload: (
                   <p className="muted small">{restrictionLabel(c.restrictions) ?? t.t.noLimits}</p>
                   <div className="row">
                     <StatusChip status={c.status} />
-                    {c.myStatus && <span className="chip chip--ok">{t.cat.registered}</span>}
+                    {c.myStatus && <span className="chip chip--ok">{t.t.entryStatus[c.myStatus] ?? c.myStatus}</span>}
                   </div>
                   <div className={`meter${c.taken >= c.maxParticipants ? ' meter--full' : ''}`}>
                     <div style={{ width: `${Math.min(100, (c.taken / c.maxParticipants) * 100)}%` }} />

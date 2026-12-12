@@ -1,3 +1,4 @@
+import { EntryName } from './EntryName.tsx'
 import { useState } from 'react'
 import { Link, useLocation, useParams, useSearchParams } from 'react-router'
 import { api } from '../../api/client.ts'
@@ -6,7 +7,7 @@ import { useSession } from '../../app/auth.tsx'
 import { useApi, useRoom } from '../../app/hooks.ts'
 import { errorText, t } from '../../i18n/index.ts'
 import { formatDateTime, formatDuration, formatTenge, formatTime, restrictionLabel } from '../../i18n/format.ts'
-import { Async, Delta, StatusChip } from '../../ui/kit.tsx'
+import { Async, Delta, Modal, StatusChip } from '../../ui/kit.tsx'
 import { StageBlock } from './Structure.tsx'
 import { RegistrationQr, ShareBox } from './ShareBox.tsx'
 import { TeamTournamentBlock } from '../teams/Teams.tsx'
@@ -14,21 +15,35 @@ import { ask } from '../../ui/dialogs.tsx'
 import type { NotifySettings } from '../notifications/model.ts'
 import { MyStatus } from '../rating/widgets.tsx'
 import { EventView } from './EventView.tsx'
+import { PairRegistration, TeamRegistration, registrationIsOpen } from './GroupRegistration.tsx'
 
 function Register({ d, reload }: { d: TournamentDetail; reload: () => void }) {
   const { me } = useSession()
   const location = useLocation()
+  const [search, setSearch] = useSearchParams()
+  const group = d.type !== 'singles'
+  const showMenu = group && search.get('register') === '1'
+  const setMenu = (visible: boolean) => {
+    const next = new URLSearchParams(search)
+    if (visible) next.set('register', '1')
+    else next.delete('register')
+    setSearch(next, { replace: !visible })
+  }
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const notif = useApi<NotifySettings>(d.myEntry && me.player ? '/notifications/settings' : null)
   const tg = notif.data?.telegram
   const noBot = tg?.enabled && !tg.accounts.some((a) => !a.stopped && !a.blocked)
-  const act = async (method: 'POST' | 'DELETE') => {
+  const act = async (method: 'POST' | 'DELETE', invitedTeamId?: number) => {
     if (method === 'DELETE' && !(await ask.confirm(t.t.cancelConfirm))) return
     setBusy(true)
     setError(null)
     try {
-      await api(method === 'POST' ? `/tournaments/${d.id}/entries` : `/tournaments/${d.id}/entries/me`, { method })
+      if (invitedTeamId != null) {
+        await api(`/tournaments/${d.id}/team-entries`, { method, json: { teamId: invitedTeamId } })
+      } else {
+        await api(method === 'POST' ? `/tournaments/${d.id}/entries` : `/tournaments/${d.id}/entries/me`, { method })
+      }
       reload()
     } catch (e) {
       setError(errorText(e))
@@ -36,7 +51,7 @@ function Register({ d, reload }: { d: TournamentDetail; reload: () => void }) {
       setBusy(false)
     }
   }
-  const open = d.status === 'published'
+  const open = registrationIsOpen(d)
   const waitlist = d.settings?.waitlist !== false
   return (
     <aside className="panel">
@@ -58,23 +73,27 @@ function Register({ d, reload }: { d: TournamentDetail; reload: () => void }) {
           <p className="note note--ok">
             {d.myEntry.status === 'waitlist'
               ? t.t.youWait(d.myEntry.waitlistPosition)
-              : `${t.t.youIn} · ${t.t.payAtClub.toLowerCase()}`}
+              : group ? t.t.entryStatus[d.myEntry.status] ?? d.myEntry.status : `${t.t.youIn} · ${t.t.payAtClub.toLowerCase()}`}
           </p>
+          {open && group && d.myEntry.status === 'invited' && d.myEntry.teamId && d.myEntry.playerId === me.player?.id && (
+            <button type="button" className="button button--primary button--block" disabled={busy}
+              onClick={() => void act('POST', d.myEntry?.teamId ?? undefined)}>{t.teams.accept}</button>
+          )}
           {noBot && (
             <p className="note small">
               {t.tg.reminder} <Link to="/notifications">{t.tg.connect}</Link>
             </p>
           )}
-          {(open || d.status === 'registration_closed') && (
+          {(!group || d.type === 'doubles' || d.myEntry.playerId === me.player?.id) && (d.status === 'published' || d.status === 'registration_closed') && (
             <button className="button button--danger button--block" disabled={busy} onClick={() => void act('DELETE')}>
               {t.t.cancelEntry}
             </button>
           )}
         </>
       ) : !open ? (
-        <p className="note">{d.status === 'registration_closed' ? t.t.closed : t.t.status[d.status]}</p>
+        <p className="note">{(d.status === 'registration_closed' || d.status === 'published') ? t.t.closed : t.t.status[d.status]}</p>
       ) : !me.user ? (
-        <Link className="button button--primary button--block" to="/login" state={{ from: location.pathname }}>
+        <Link className="button button--primary button--block" to="/login" state={{ from: location.pathname + location.search }}>
           {t.t.loginToRegister}
         </Link>
       ) : me.player ? (
@@ -82,7 +101,7 @@ function Register({ d, reload }: { d: TournamentDetail; reload: () => void }) {
           <button
             className="button button--primary button--block"
             disabled={busy || (d.free === 0 && !waitlist)}
-            onClick={() => void act('POST')}
+            onClick={() => group ? setMenu(true) : void act('POST')}
           >
             {d.free === 0 ? (waitlist ? t.t.registerWait : t.t.full) : t.t.register}
           </button>
@@ -90,6 +109,18 @@ function Register({ d, reload }: { d: TournamentDetail; reload: () => void }) {
         </>
       ) : (
         <p className="note">{t.errors['player.profile_required']}</p>
+      )}
+      {d.type === 'doubles' && me.player && (!open || d.myEntry) && (
+        <button type="button" className="button button--block" onClick={() => setMenu(true)}>{t.teams.incoming}</button>
+      )}
+      {showMenu && (
+        <Modal title={d.categoryName ?? d.title} onClose={() => setMenu(false)}>
+          {!me.user ? (
+            <Link className="button button--primary" to="/login" state={{ from: location.pathname + location.search }}>{t.t.loginToRegister}</Link>
+          ) : !me.player ? (
+            <p className="note">{t.errors['player.profile_required']}</p>
+          ) : d.type === 'doubles' ? <PairRegistration key={d.id} d={d} reload={reload} /> : <TeamRegistration key={d.id} d={d} reload={reload} />}
+        </Modal>
       )}
       {error && <p className="note note--error">{error}</p>}
     </aside>
@@ -116,7 +147,7 @@ export function TournamentPage() {
 
   return (
     <main className="page">
-      <Async state={state} skeleton={3}>
+      <Async state={state.data && state.data.slug !== slug && String(state.data.id) !== slug ? { ...state, data: null } : state} skeleton={3}>
         {(d) => {
           const admin = Boolean(d.isStaff) && !asPlayer
           if (d.categories.length > 1 && !d.parentId && !asCategory) return <EventView d={d} reload={state.reload} admin={admin} />
@@ -128,13 +159,13 @@ export function TournamentPage() {
           const ranked = finished ? [...active].sort((a, b) => (a.place ?? 999) - (b.place ?? 999)) : active
           const stages = d.structure ?? []
           const current = stages.find((s) => s.key === tab)
-          const shareUrl = d.shareUrl ?? location.href
+          const shareUrl = d.shareUrl ?? window.location.href
           const notes = [d.commentForPlayers, d.hall.commentForPlayers].filter(Boolean).join('\n')
           return (
             <>
               <header className="pagehead">
                 {ofEvent ? (
-                  <Link className="crumb" to={`/t/${ofEvent.slug}`}>
+                  <Link className="crumb" to={`/t/${ofEvent.slug}${asPlayer ? '?view=public' : ''}`}>
                     ← {ofEvent.title}
                   </Link>
                 ) : (
@@ -145,7 +176,7 @@ export function TournamentPage() {
                 <div className="row row--between">
                   <h1>{ofEvent ? `${ofEvent.title} · ${d.categoryName ?? t.cat.main}` : d.title}</h1>
                   {d.isStaff && asPlayer && (
-                    <Link className="button button--sm" to={`/t/${d.slug}`}>
+                    <Link className="button button--sm" to={`/manage/tournaments/${d.id}`}>
                       {t.t.viewAsAdmin}
                     </Link>
                   )}
@@ -210,10 +241,14 @@ export function TournamentPage() {
                     <span>{t.t.limits}</span>
                     <b>{limits ?? t.t.noLimits}</b>
                   </div>
-                  {d.avgRating != null && (
+                  {(d.avgRating != null || d.type !== 'singles') && (
                     <div className="fact">
                       <span>{t.t.avg}</span>
-                      <b>{d.avgRating}</b>
+                      <div className="row">
+                        <b>{d.avgRating ?? '—'}</b>
+                        {d.type === 'doubles' && <span className="chip">{t.adminT.types.doubles}</span>}
+                        {d.type === 'team' && <span className="chip">{t.adminT.types.team}</span>}
+                      </div>
                     </div>
                   )}
                 </div>
@@ -271,7 +306,7 @@ export function TournamentPage() {
                                       : i + 1}
                                   </td>
                                   <td>
-                                    <Link to={`/players/${p.playerId}`}>{p.name}</Link>
+                                    <EntryName entry={p} linkPlayer={d.type === 'singles'} />
                                   </td>
                                   <td className="muted">{p.city}</td>
                                   <td className="num">
@@ -298,7 +333,7 @@ export function TournamentPage() {
                             <h3>
                               {t.t.waitlist} · {waiting.length}
                             </h3>
-                            <p className="muted small">{waiting.map((p) => p.name).join(', ')}</p>
+                            <p className="muted small">{waiting.map((p, i) => <span key={p.entryId}>{i > 0 && ', '}<EntryName entry={p} /></span>)}</p>
                           </>
                         )}
                       </section>
@@ -314,7 +349,7 @@ export function TournamentPage() {
                           )}
                         </section>
                       )}
-                      {d.type !== 'singles' && <TeamTournamentBlock d={d} reload={state.reload} />}
+                      {d.type === 'team' && <TeamTournamentBlock d={d} />}
                     </div>
                   ) : current ? (
                     <div className="tabpanel">
@@ -324,7 +359,7 @@ export function TournamentPage() {
                 </div>
 
                 <div className="stack noprint">
-                  {!admin && !finished && d.status !== 'running' && <Register d={d} reload={state.reload} />}
+                  {!admin && !finished && d.status !== 'running' && <Register key={d.id} d={d} reload={state.reload} />}
                   <ShareBox slug={d.slug} url={shareUrl} text={d.title} live={d.status === 'running' || finished} />
                   {admin && <RegistrationQr url={shareUrl} />}
                   <section className="panel">

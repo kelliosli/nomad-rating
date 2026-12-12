@@ -1,6 +1,6 @@
+import { EntryName } from './EntryName.tsx'
 import { useState } from 'react'
 import type { CSSProperties } from 'react'
-import { Link } from 'react-router'
 import type {
   EntryRef,
   GroupView,
@@ -254,7 +254,7 @@ function GroupMatrix({
                 <tr key={p.entryId} className={cls || undefined}>
                   <td className="gm__no">{i + 1}</td>
                   <th scope="row" className="gm__name">
-                    <Link to={`/players/${p.playerId}`}>{p.name}</Link>
+                    <EntryName entry={p} linkPlayer />
                     <PickButton entryId={p.entryId} lock={locks?.[p.entryId]} staff={staff} />
                   </th>
                   {players.map((c) => cell(p, c))}
@@ -272,7 +272,7 @@ function GroupMatrix({
         return (
           <p className="gm__games small">
             <b>
-              {m.home?.name} — {m.away?.name}
+              {m.home && <EntryName entry={m.home} />} — {m.away && <EntryName entry={m.away} />}
             </b>{' '}
             {m.setsHome}:{m.setsAway}
             {m.games?.length ? ` (${gamesOf(m)})` : ''} · № {m.number}
@@ -371,7 +371,7 @@ function Side({
     <div className={`brk__side${win ? ' is-win' : ''}${lost ? ' is-lost' : ''}${entry ? '' : ' is-tbd'}`}>
       <span className="brk__name">
         {entry
-          ? entry.name
+          ? <EntryName entry={entry} />
           : isBye
             ? t.t.bye
             : isDone

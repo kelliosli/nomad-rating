@@ -115,8 +115,11 @@ export async function startTournament(
       })
       .execute()
   }
-  // A draft made before the start (T-8) gives the layout; otherwise the stage is built from the seeding.
-  const layout = options.useConfirmedSeeding ? undefined : layoutFromDraft(t.draft, seeded.map((e) => String(e.id)))
+  // A doubles draft edited after format confirmation belongs to that exact preparation.
+  const confirmedDraft = t.type === 'doubles' && t.draft?.preparationVersion != null
+    && t.draft.preparationVersion === t.preparation?.version
+  const layout = !options.useConfirmedSeeding || confirmedDraft
+    ? layoutFromDraft(t.draft, seeded.map((e) => String(e.id))) : undefined
   await buildStage(
     trx,
     tournamentId,

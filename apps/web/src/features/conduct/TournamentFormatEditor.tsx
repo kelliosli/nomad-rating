@@ -664,6 +664,20 @@ export function TournamentFormatEditor({
 
   return (
     <form className="stack" onSubmit={(event) => void save(event)}>
+      {message && (
+        <p role="status" className={`note ${message.ok ? 'note--ok' : 'note--error'}`}>
+          {message.text}
+        </p>
+      )}
+      <div className="row">
+        <button
+          type="submit"
+          className="button button--primary"
+          disabled={busy || !tableIds.length || !preview || Boolean(current?.error) || schemeError}
+        >
+          {t.conduct.continueFormat}
+        </button>
+      </div>
       <fieldset className="form form--cols">
         <legend>{t.wiz.steps.format}</legend>
         <Field label={t.ctor.template} wide>
@@ -823,19 +837,6 @@ export function TournamentFormatEditor({
             </ol>
           </>
         )}
-      </div>
-      {message && (
-        <p role="status" className={`note ${message.ok ? 'note--ok' : 'note--error'}`}>
-          {message.text}
-        </p>
-      )}
-      <div className="row">
-        <button
-          className="button button--primary"
-          disabled={busy || !tableIds.length || !preview || Boolean(current?.error) || schemeError}
-        >
-          {t.conduct.saveFormat}
-        </button>
       </div>
     </form>
   )
