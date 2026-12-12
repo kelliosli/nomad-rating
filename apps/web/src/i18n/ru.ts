@@ -221,6 +221,7 @@ export const ru = {
     showInactive: 'Показывать неактивных',
     empty: 'Никого не найдено.',
     total: (n: number) => `Игроков: ${n}`,
+    loaded: (count: number, total: number) => `Загружено игроков: ${count} из ${total}`,
   },
   p: {
     h2hPick: 'Сравнить с игроком',

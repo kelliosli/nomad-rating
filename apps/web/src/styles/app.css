@@ -1106,6 +1106,11 @@
   width: 44px;
 }
 
+.rating-load-more {
+  min-height: 1px;
+  text-align: center;
+}
+
 .facts {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
