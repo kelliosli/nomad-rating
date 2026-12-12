@@ -505,11 +505,18 @@
   background: var(--bar-bg);
   padding: 20px var(--gutter);
   display: flex;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
   color: var(--text-3);
   font-size: 12px;
+}
+
+.foot__controls {
+  display: flex;
+  align-items: center;
+  gap: 14px;
 }
 
 .button {
@@ -3015,6 +3022,23 @@
   align-items: flex-end;
   gap: 8px;
 }
+.trow__capacity {
+  display: grid;
+  gap: 4px;
+  width: 120px;
+  min-width: 0;
+  color: var(--text-2);
+  font-size: 14px;
+  font-weight: 600;
+  text-align: end;
+}
+.trow--live .trow__capacity {
+  align-self: stretch;
+  width: auto;
+}
+.trow__capacity .meter {
+  background: var(--line);
+}
 .trow__fee {
   font-weight: 700;
   font-size: 20px;
@@ -3039,6 +3063,16 @@
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
+  }
+  .trow__side .trow__capacity {
+    align-self: center;
+    text-align: start;
+  }
+  .trow--live .trow__side > :is(.trow__capacity, .button) {
+    width: min(120px, calc(50% - 4px));
+  }
+  .trow__side > .button:only-child {
+    margin-inline-start: auto;
   }
 }
 

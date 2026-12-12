@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from 'react-router'
 import { t } from '../i18n/index.ts'
 import { locale } from '../i18n/locale.ts'
 import { ThemeToggle } from '../ui/ThemeToggle.tsx'
+import type { Theme } from '../ui/theme.ts'
 import { useSession } from './auth.tsx'
 
 const icon = (d: ReactNode) => (
@@ -41,7 +42,7 @@ const ICONS = {
 }
 
 /** The signed-in user's name in the header; opens profile, bookings, settings, clubs, theme and logout. */
-export function UserMenu() {
+export function UserMenu({ theme, onThemeChange }: { theme: Theme; onThemeChange: (theme: Theme) => void }) {
   const { me, cities, city, setCity, logout, setActiveClub } = useSession()
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
@@ -141,7 +142,7 @@ export function UserMenu() {
           </div>
           <div className="usermenu__row">
             {t.menu.theme}
-            <ThemeToggle />
+            <ThemeToggle theme={theme} onChange={onThemeChange} />
           </div>
           <div className="usermenu__sep" />
           <button
