@@ -1,7 +1,10 @@
+import { pairSeedRatings } from '../teams/ratings.ts'
 // Tournaments: formats and preview (F-2, F-4), calendar (T-5), page (T-6, R-19), creation from club
 // defaults (T-1, C-3), publication with table blocking (B-7), registration with eligibility, waiting list,
 // overlap rule and payment (R-3…R-6, R-28), and the running endpoints (start / result / finish).
 
+import { tournamentEntryName, tournamentPairMembers } from '../tournaments/entry-name.ts'
+import { schemeOf } from '../teams/meeting.ts'
 import { Router } from 'express'
 import { sql } from 'kysely'
 import type { ExpressionBuilder } from 'kysely'
@@ -24,7 +27,6 @@ import { notify } from '../notify/index.ts'
 import { draftView, lockReason } from '../tournaments/stage-edit.ts'
 import { finishTournament, recordResult, startTournament } from '../tournaments/structure.ts'
 import { requirePreparation } from '../tournaments/preparation.ts'
-import { playerName } from './players.ts'
 
 export const tournamentsRouter = Router()
 export const formatsRouter = Router()
@@ -292,6 +294,12 @@ const STATUS_FOR_PUBLIC: Partial<Record<EntryStatus, string>> = {
   invited: 'invited', // a place freed up: 30 minutes to confirm
 }
 
+async function livePairRatings(rows: { entry_id: number; team_kind: string | null; rating_at_start: number | null; roster: number[] | null }[]) {
+  const pairs = rows.filter((row) => row.team_kind === 'pair' && row.rating_at_start == null && row.roster?.length)
+  const sums = await pairSeedRatings(db, pairs.map((row) => row.roster!))
+  return new Map(pairs.map((row, index) => [row.entry_id, sums[index]]))
+}
+
 export async function participants(tournamentId: number) {
   const rows = await db
     .selectFrom('entries as e')
@@ -301,8 +309,10 @@ export async function participants(tournamentId: number) {
     .leftJoin('payments as pay', 'pay.id', 'e.payment_id')
     .leftJoin('teams as tm', 'tm.id', 'e.team_id')
     .select([
-      'tm.name as team_name',
+      tournamentEntryName().as('entry_name'),
+      tournamentPairMembers().as('pair_members'),
       'e.team_id',
+      'tm.kind as team_kind',
       'e.roster',
       'e.id as entry_id',
       'e.status',
@@ -326,15 +336,17 @@ export async function participants(tournamentId: number) {
     .where('e.tournament_id', '=', tournamentId)
     .where('e.status', 'in', [...ENTRY_ACTIVE])
     .execute()
+  const pairRatings = await livePairRatings(rows)
   return rows
     .map((r) => {
-      const rating = r.rating_at_start ?? r.rating
+      const rating = r.rating_at_start ?? pairRatings.get(r.entry_id) ?? r.rating
       return {
         entryId: r.entry_id,
         playerId: r.id,
-        name: r.team_name ?? playerName(r),
+        name: r.entry_name,
         teamId: r.team_id,
         roster: r.roster,
+        pairMembers: r.pair_members,
         city: r.city,
         birthYear: r.birth_year,
         photoUrl: r.photo_url,
@@ -363,10 +375,10 @@ export async function structure(t: Tournament, options: { staff?: boolean } = {}
         .innerJoin('players as p', 'p.id', 'e.player_id')
         .leftJoin('teams as tm', 'tm.id', 'e.team_id')
         .leftJoin('player_ratings as r', (j) => j.onRef('r.player_id', '=', 'p.id').on('r.kind', '=', 'singles'))
-        .select(['e.id', 'e.status', 'p.id as player_id', 'p.first_name', 'p.last_name', 'p.start_level', 'p.photo_url', 'r.rating', 'e.rating_at_start', 'e.seed', 'tm.name as team_name'])
+        .select(['e.id', 'e.status', 'p.id as player_id', 'p.first_name', 'p.last_name', 'p.start_level', 'p.photo_url', 'r.rating', 'e.rating_at_start', 'e.seed', 'e.team_id', tournamentPairMembers().as('pair_members'), tournamentEntryName().as('entry_name')])
         .where('e.tournament_id', '=', t.id)
         .execute()
-    ).map((e) => [e.id, { entryId: e.id, playerId: e.player_id, name: e.team_name ?? playerName(e), rating: e.rating_at_start, seed: e.seed, withdrew: e.status === 'withdrew', startLevel: e.start_level, photoUrl: e.team_name ? null : e.photo_url }]),
+    ).map((e) => [e.id, { entryId: e.id, playerId: e.player_id, name: e.entry_name, pairMembers: e.pair_members, rating: e.rating_at_start, seed: e.seed, withdrew: e.status === 'withdrew', startLevel: e.start_level, photoUrl: e.team_id ? null : e.photo_url }]),
   )
   const matches = await db
     .selectFrom('matches as m')
@@ -462,7 +474,7 @@ async function eventView(t: Tournament, playerId: number | null, isStaff: boolea
   const rootId = t.parent_id ?? t.id
   let q = db
     .selectFrom('tournaments as t')
-    .select(['t.id', 't.slug', 't.title', 't.category_name', 't.parent_id', 't.starts_at', 't.status', 't.restrictions', 't.fee', 't.max_participants', 't.type', (eb) => occupied(eb).as('taken')])
+    .select(['t.id', 't.slug', 't.title', 't.category_name', 't.parent_id', 't.starts_at', 't.status', 't.restrictions', 't.fee', 't.max_participants', 't.type', 't.registration_closes_at', 't.settings', (eb) => occupied(eb).as('taken')])
     .where((eb) => eb.or([eb('t.id', '=', rootId), eb('t.parent_id', '=', rootId)]))
   if (!isStaff) q = q.where('t.status', '<>', 'draft')
   const rows = await q.orderBy(sql`t.parent_id nulls first`).orderBy('t.starts_at').orderBy('t.id').execute()
@@ -475,17 +487,25 @@ async function eventView(t: Tournament, playerId: number | null, isStaff: boolea
     .leftJoin('cities as c', 'c.id', 'p.city_id')
     .leftJoin('player_ratings as r', (j) => j.onRef('r.player_id', '=', 'p.id').on('r.kind', '=', 'singles'))
     .leftJoin('teams as tm', 'tm.id', 'e.team_id')
-    .select(['e.tournament_id', 'e.status', 'e.rating_at_start', 'p.id', 'p.first_name', 'p.last_name', 'p.start_level', 'c.name_ru as city', 'r.rating', 'tm.name as team_name'])
+    .select(['e.id as entry_id', 'e.tournament_id', 'e.status', 'e.rating_at_start', 'e.roster', 'e.team_id', 'tm.kind as team_kind', 'p.id', 'p.first_name', 'p.last_name', 'p.start_level', 'c.name_ru as city', 'r.rating', tournamentPairMembers().as('pair_members'), tournamentEntryName().as('entry_name')])
     .where('e.tournament_id', 'in', ids)
     .where('e.status', 'in', [...ENTRY_ACTIVE])
     .execute()
-  const byPlayer = new Map<number, { playerId: number; name: string; city: string | null; rating: number | null; startLevel: number; categories: number[] }>()
+  const pairRatings = await livePairRatings(entries)
+  const byPlayer = new Map<string, { key: string; playerId: number; name: string; city: string | null; rating: number | null; startLevel: number; categories: number[]; isTeamEntry: boolean; pairMembers: typeof entries[number]['pair_members'] }>()
   for (const e of entries) {
-    const row = byPlayer.get(e.id) ?? { playerId: e.id, name: playerName(e), city: e.city, rating: e.rating_at_start ?? e.rating, startLevel: e.start_level, categories: [] }
+    const isTeamEntry = e.team_id != null
+    const key = e.team_kind === 'pair'
+      ? `pair:${e.roster?.length === 2 ? [...e.roster].sort((a, b) => a - b).join('/') : e.entry_id}`
+      : isTeamEntry ? `team:${e.team_id}` : `player:${e.id}`
+    const row = byPlayer.get(key) ?? {
+      key, playerId: e.id, name: e.entry_name, city: e.city, rating: e.rating_at_start ?? pairRatings.get(e.entry_id) ?? e.rating,
+      startLevel: e.start_level, categories: [], isTeamEntry, pairMembers: e.pair_members,
+    }
     row.categories.push(e.tournament_id)
-    byPlayer.set(e.id, row)
+    byPlayer.set(key, row)
   }
-  const mine = new Map(playerId ? entries.filter((e) => e.id === playerId).map((e) => [e.tournament_id, e.status]) : [])
+  const mine = new Map(playerId ? entries.filter((e) => e.id === playerId || e.roster?.includes(playerId)).map((e) => [e.tournament_id, e.status]) : [])
   return {
     event: { id: root.id, slug: root.slug, title: root.title, startsAt: root.starts_at },
     categories: rows.map((r) => ({
@@ -501,6 +521,8 @@ async function eventView(t: Tournament, playerId: number | null, isStaff: boolea
       maxParticipants: r.max_participants,
       taken: Number(r.taken ?? 0),
       myStatus: mine.get(r.id) ?? null,
+      registrationClosesAt: r.registration_closes_at,
+      waitlist: r.settings.waitlist !== false,
     })),
     eventParticipants: [...byPlayer.values()]
       .map((p) => ({ ...p, categories: p.categories.sort((a, b) => ids.indexOf(a) - ids.indexOf(b)) }))
@@ -523,7 +545,8 @@ tournamentsRouter.get(
     if (t.status === 'draft' && !isStaff) throw notFound('tournament.not_found')
     const hall = await db.selectFrom('halls').selectAll().where('id', '=', t.hall_id).executeTakeFirstOrThrow()
     const list = await participants(t.id)
-    const taken = list.filter((p) => p.status !== 'waitlist').length
+    const taken = list.filter((p) => t.type === 'singles' ? p.status !== 'waitlist'
+      : ENTRY_OCCUPYING.includes(p.status as EntryStatus) || p.status === 'invited').length
     const ratings = list.filter((p) => p.status !== 'waitlist' && p.rating != null).map((p) => p.rating as number)
     const finished = t.status === 'finished' || t.status === 'finished_early'
     const deltas = finished
@@ -531,7 +554,7 @@ tournamentsRouter.get(
       : []
     let myEntry = null
     if (req.user?.playerId) {
-      myEntry = list.find((p) => p.playerId === req.user!.playerId) ?? null
+      myEntry = list.find((p) => p.playerId === req.user!.playerId || p.roster?.includes(req.user!.playerId!)) ?? null
     }
     const settings = t.settings
     res.json({
@@ -546,6 +569,8 @@ tournamentsRouter.get(
       startsAt: t.starts_at,
       estimatedEndAt: t.estimated_end_at,
       registrationClosesAt: t.registration_closes_at,
+      lineupSlots: t.type === 'team' ? schemeOf(t).slots : null,
+      lineupGenders: t.type === 'team' ? schemeOf(t).slotGenders ?? [] : [],
       fee: t.fee,
       maxParticipants: t.max_participants,
       minParticipants: t.min_participants,
@@ -866,7 +891,7 @@ async function overlapping(trx: Trx, t: Tournament, playerId: number) {
     .selectFrom('entries as e')
     .innerJoin('tournaments as o', 'o.id', 'e.tournament_id')
     .select(['o.id', 'o.slug', 'o.title', 'o.starts_at', 'o.estimated_end_at'])
-    .where('e.player_id', '=', playerId)
+    .where((eb) => eb.or([eb('e.player_id', '=', playerId), sql<boolean>`${playerId} = any(e.roster)`]))
     .where('e.status', 'in', [...ENTRY_ACTIVE])
     .where('o.id', '<>', t.id)
     .where('o.status', 'not in', ['cancelled', 'finished', 'finished_early'])
@@ -883,6 +908,7 @@ export async function registerPlayer(trx: Trx, tournamentId: number, playerId: n
   if (t.type !== 'singles') throw badRequest('entry.team_required')
   if (t.status !== 'published' && !((options.byClub || options.sameDay) && t.status === 'registration_closed')) throw conflict('entry.registration_closed')
   if (!options.byClub && !options.sameDay && t.registration_closes_at && t.registration_closes_at < new Date()) throw conflict('entry.registration_closed')
+  await trx.selectFrom('players').select('id').where('id', '=', playerId).forNoKeyUpdate().execute()
   const errors = await eligibility(trx, t, playerId)
   if (errors.length) throw unprocessable('entry.not_eligible', errors)
   const clash = await overlapping(trx, t, playerId)
@@ -1007,13 +1033,15 @@ tournamentsRouter.delete(
     const user = requireUser(req)
     if (!user.playerId) throw forbidden('player.profile_required')
     const id = intParam(req, 'id')
-    const result = await db.transaction().execute(async (trx) => {
+    const { refund, parentId } = await db.transaction().execute(async (trx) => {
       const t = await trx.selectFrom('tournaments').selectAll().where('id', '=', id).forUpdate().executeTakeFirstOrThrow()
       if (!['published', 'registration_closed'].includes(t.status)) throw conflict('entry.cannot_cancel_now')
-      const entry = await trx.selectFrom('entries').selectAll().where('tournament_id', '=', id).where('player_id', '=', user.playerId!).where('status', 'in', [...ENTRY_ACTIVE]).executeTakeFirst()
+      const entry = await trx.selectFrom('entries').selectAll().where('tournament_id', '=', id)
+        .where((eb) => t.type === 'doubles' ? eb.or([eb('player_id', '=', user.playerId!), sql<boolean>`${user.playerId} = any(roster)`]) : eb('player_id', '=', user.playerId!))
+        .where('status', 'in', [...ENTRY_ACTIVE]).executeTakeFirst()
       if (!entry) throw notFound('entry.not_found')
-      assertTransition('entry', entryStatus, entry.status, 'cancelled_by_player')
-      await trx.updateTable('entries').set({ status: 'cancelled_by_player', updated_at: new Date() }).where('id', '=', entry.id).execute()
+      if (t.type !== 'doubles' || entry.status !== 'checked_in') assertTransition('entry', entryStatus, entry.status, 'cancelled_by_player')
+      await trx.updateTable('entries').set({ status: 'cancelled_by_player', checked_in_at: null, checked_in_players: [], updated_at: new Date() }).where('id', '=', entry.id).execute()
       let refund = 0
       if (entry.payment_id) {
         const payment = await trx.selectFrom('payments').selectAll().where('id', '=', entry.payment_id).executeTakeFirstOrThrow()
@@ -1023,10 +1051,11 @@ tournamentsRouter.delete(
       }
       if (ENTRY_OCCUPYING.includes(entry.status)) await inviteFromWaitlist(trx, t)
       await audit({ actorUserId: user.id, clubId: t.club_id, entity: 'entry', entityId: entry.id, action: 'cancel', before: { status: entry.status }, after: { status: 'cancelled_by_player', refund } }, trx)
-      return { refund }
+      return { refund, parentId: t.parent_id }
     })
     bus.publish(`tournament:${id}`, 'tournament.entries_changed', { tournamentId: id })
-    res.json(result)
+    if (parentId != null) bus.publish(`tournament:${parentId}`, 'tournament.entries_changed', { tournamentId: id })
+    res.json({ refund })
   }),
 )
 

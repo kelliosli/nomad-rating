@@ -158,6 +158,7 @@ function ConductBoard({ canManageFormat }: { canManageFormat: boolean }) {
   const [stageKey, setStageKey] = useState<string | null>(null)
   const [showParticipants, setShowParticipants] = useState(false)
   const [sideOpen, setSideOpen] = useState(false)
+  const [swapPairs, setSwapPairs] = useState(false)
   const [picked, setPicked] = useState<number | null>(null)
   const [late, setLate] = useState(false)
 
@@ -446,7 +447,13 @@ function ConductBoard({ canManageFormat }: { canManageFormat: boolean }) {
                     ) : (
                       <>
                         {running && <OpenEarly base={base} stages={d.stages} run={run} />}
-                        {running && picked != null && <p className="note small">{t.conduct.swapPickHint}</p>}
+                        {running && d.tournament.type === 'doubles' && stage?.status === 'running' && (
+                          <button type="button" className="button button--sm" aria-pressed={swapPairs} onClick={() => {
+                            setSwapPairs(!swapPairs)
+                            setPicked(null)
+                          }}>{t.pairReg.swapPositions}</button>
+                        )}
+                        {running && (picked != null || (d.tournament.type === 'doubles' && swapPairs)) && <p className="note small">{d.tournament.type === 'doubles' ? t.pairReg.swapPositionsHint : t.conduct.swapPickHint}</p>}
                         {stage ? (
                           <StageBlock
                             s={stage}
@@ -454,13 +461,13 @@ function ConductBoard({ canManageFormat }: { canManageFormat: boolean }) {
                             format={d.format as StructureFormat}
                             heading={!running && d.stages.length === 1}
                             staff={
-                              running && stage.status === 'running'
+                              running && stage.status === 'running' && (d.tournament.type !== 'doubles' || swapPairs)
                                 ? {
                                     picked,
                                     onPick: async (entryId) => {
                                       if (picked == null) return setPicked(entryId)
                                       setPicked(null)
-                                      if (picked !== entryId && (await dialog.confirm(t.conduct.swapConfirm)))
+                                      if (picked !== entryId && (await dialog.confirm(d.tournament.type === 'doubles' ? t.pairReg.swapPositionsConfirm : t.conduct.swapConfirm)))
                                         void run(
                                           `${base}/stages/${stage.key}/swap`,
                                           { a: picked, b: entryId },

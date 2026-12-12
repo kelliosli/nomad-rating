@@ -89,7 +89,11 @@ export type TournamentCard = {
   city: string
 }
 
+export type PairMember = { id: number; name: string; label: string }
+
 export type Participant = {
+  teamId?: number | null
+  pairMembers?: PairMember[] | null
   entryId: number
   playerId: number
   name: string
@@ -108,7 +112,7 @@ export type Participant = {
   ratingChange?: { delta: number | null; rating_after: number | null; calibrated: boolean } | null
 }
 
-export type EntryRef = { entryId: number; playerId: number; name: string; rating: number | null; seed: number | null; startLevel?: number; photoUrl?: string | null }
+export type EntryRef = { pairMembers?: PairMember[] | null; entryId: number; playerId: number; name: string; rating: number | null; seed: number | null; startLevel?: number; photoUrl?: string | null }
 
 export type MatchView = {
   id: number
@@ -149,6 +153,7 @@ export type StageView =
 
 export type DraftEntry = { entryId: number; playerId: number; name: string; rating: number; status: string }
 export type DraftView = {
+  preparationVersion?: string
   published: boolean
   generatedAt: string
   stage: string
@@ -181,6 +186,8 @@ export type TournamentCategory = {
   maxParticipants: number
   taken: number
   myStatus: string | null
+  registrationClosesAt: string | null
+  waitlist: boolean
 }
 export type TournamentDetail = {
   id: number
@@ -191,12 +198,14 @@ export type TournamentDetail = {
   /** Main tournament of the day; null when the tournament has no categories. */
   event: { id: number; slug: string; title: string; startsAt: string } | null
   categories: TournamentCategory[]
-  eventParticipants: { playerId: number; name: string; city: string | null; rating: number | null; startLevel: number; categories: number[] }[]
+  eventParticipants: { key: string; isTeamEntry: boolean; pairMembers?: PairMember[] | null; playerId: number; name: string; city: string | null; rating: number | null; startLevel: number; categories: number[] }[]
   type: string
   status: string
   startsAt: string
   estimatedEndAt: string
   registrationClosesAt: string | null
+  lineupSlots: number | null
+  lineupGenders: ('m' | 'f')[]
   fee: number
   maxParticipants: number
   minParticipants: number

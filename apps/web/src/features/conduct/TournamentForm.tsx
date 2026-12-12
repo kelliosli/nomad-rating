@@ -398,6 +398,8 @@ export function SavedCategories(p: {
           maxParticipants: p.main.maxParticipants ?? 16,
           taken: 0,
           myStatus: null,
+          registrationClosesAt: p.main.registrationClosesAt ?? null,
+          waitlist: p.main.settings?.waitlist !== false,
         },
       ]
   const open = ['draft', 'published', 'registration_closed'].includes(p.main.status ?? 'draft')

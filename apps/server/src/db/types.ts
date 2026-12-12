@@ -223,7 +223,7 @@ export type TournamentSettings = {
 export type RefundRule = { hoursBefore: number; percent: number }
 
 /** First stage generated before the start (spec T-8): groups by entry id, or bracket seeds. */
-export type TournamentDraft = { stage: string; groups?: { code: string; members: number[] }[]; seeds?: (number | null)[]; warnings: import('@nomad/engine').StageWarning[]; generatedAt: string; entries: number[] }
+export type TournamentDraft = { stage: string; groups?: { code: string; members: number[] }[]; seeds?: (number | null)[]; warnings: import('@nomad/engine').StageWarning[]; generatedAt: string; entries: number[]; preparationVersion?: string }
 
 export type TournamentPreparation = {
   version: string
@@ -531,6 +531,7 @@ export interface Database {
   teams: TeamsTable
   team_members: TeamMembersTable
   team_invitations: TeamInvitationsTable
+  tournament_pair_invitations: TournamentPairInvitationsTable
   meeting_lineups: MeetingLineupsTable
   meeting_games: MeetingGamesTable
   leagues: LeaguesTable
@@ -814,6 +815,7 @@ export interface TeamsTable {
   approve_joins: Generated<boolean>
   payer: Generated<'captain' | 'each'>
   copied_from: number | null
+  tournament_id: number | null
   created_at: DefaultTimestamp
 }
 
@@ -823,6 +825,16 @@ export interface TeamMembersTable {
   role: Generated<'captain' | 'member'>
   status: Generated<'active' | 'left'>
   joined_at: DefaultTimestamp
+}
+
+export interface TournamentPairInvitationsTable {
+  id: Id
+  tournament_id: number
+  sender_id: number
+  partner_id: number
+  status: Generated<import('@nomad/shared').InvitationStatus>
+  expires_at: Timestamp
+  entry_id: number | null
 }
 
 export interface TeamInvitationsTable {

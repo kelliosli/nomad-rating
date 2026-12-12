@@ -14,7 +14,7 @@ export function NotificationBell() {
   const userId = me.user?.id ?? null
   const [open, setOpen] = useState(false)
   const list = useApi<{ unread: number; items: NotificationItem[] }>(userId ? '/notifications?limit=8' : null)
-  useRoom(userId ? `user:${userId}` : null, (type) => type === 'notification' && list.reload())
+  useRoom(userId ? `user:${userId}` : null, (type) => { if (type === 'notification' || type === 'pair.invitation_changed') list.reload() })
   const box = useRef<HTMLDivElement>(null)
   const navigate = useNavigate()
 
