@@ -223,6 +223,7 @@ export const en: Messages = {
     showInactive: 'Show inactive',
     empty: 'No one found.',
     total: (n: number) => `Players: ${n}`,
+    loaded: (count: number, total: number) => `${count} of ${total} players loaded`,
   },
   p: {
     h2hPick: 'Compare with a player',
