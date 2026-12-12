@@ -44,7 +44,7 @@ export function TournamentPreparation({
             <li key={label}>
               <button
                 type="button"
-                className={`button button--sm${step === index ? ' button--primary' : ''}`}
+                className="conduct-control"
                 aria-current={step === index ? 'step' : undefined}
                 disabled={index > latest || busy}
                 onClick={() => setSelectedStep(index)}

@@ -20,6 +20,12 @@ export type StaffTools = {
   onGroupOrder?: (g: GroupView) => void
 }
 
+type ConductTools = { search: string; readyMatches: Set<number>; onMatch: (match: MatchView) => void }
+
+const matchesPlayer = (player: EntryRef, search: string) =>
+  [player.name, ...(player.pairMembers ?? []).map((member) => member.name)]
+    .some((name) => name.toLocaleLowerCase().includes(search))
+
 function PickButton({ entryId, lock, staff }: { entryId: number; lock?: LockReason | null; staff?: StaffTools }) {
   if (!staff?.onPick) return null
   const picked = staff.picked === entryId
@@ -150,6 +156,7 @@ function GroupMatrix({
   me,
   staff,
   locks,
+  conduct,
 }: {
   g: GroupView
   title: string
@@ -158,8 +165,10 @@ function GroupMatrix({
   me?: number
   staff?: StaffTools
   locks?: Record<string, LockReason | null>
+  conduct?: ConductTools
 }) {
   const [opened, setOpened] = useState<number | null>(null)
+  const query = conduct?.search.trim().toLocaleLowerCase() ?? ''
   const players = g.members.filter((p): p is EntryRef => p != null)
   const rows = new Map((g.standings?.rows ?? []).map((r) => [Number(r.id), r]))
   const total = g.matches.filter((m) => m.status !== 'annulled').length
@@ -180,6 +189,35 @@ function GroupMatrix({
     const m = between(row.entryId, col.entryId)
     if (!m) return <td key={col.entryId} />
     const home = m.home?.entryId === row.entryId
+    if (conduct && m.status !== 'annulled' && m.resultType !== 'bye') {
+      const live = m.status === 'called' || m.status === 'playing'
+      const result = played(m)
+      const own = home ? m.setsHome : m.setsAway
+      const other = home ? m.setsAway : m.setsHome
+      const score = own != null && other != null ? `${own}:${other}` : t.t.walkoverShort
+      const table = m.table != null ? `${t.t.table} ${m.table}` : ''
+      const value = result ? score : live ? table : ''
+      const status = t.conduct.matchStatus[m.status] ?? m.status
+      const label = `${row.name} – ${col.name} · ${value || status}`
+      const tone = result ? (m.winnerEntryId === row.entryId ? 'is-win' : 'is-loss') : live ? 'is-live' : ''
+      return (
+        <td key={col.entryId} className={`gm__cell ${tone}`}>
+          <button
+            type="button"
+            className="conduct-match-cell"
+            aria-label={label}
+            title={`${label}${value ? ` · ${status}` : ''}`}
+            onClick={() => conduct.onMatch(m)}
+          >
+            {value || (conduct.readyMatches.has(m.id) && (
+              <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M2 6v4h4l6 3V3L6 6H2Zm2 4 1 4m9-7v2" />
+              </svg>
+            ))}
+          </button>
+        </td>
+      )
+    }
     if (m.status === 'playing') {
       return (
         <td key={col.entryId} className="gm__cell is-live">
@@ -223,7 +261,7 @@ function GroupMatrix({
   }
 
   return (
-    <section className="panel gm">
+    <section className={`panel gm${conduct ? ' gm--conduct' : ''}`}>
       <div className="gm__head">
         <h3>{title}</h3>
         {total > 0 && <span>{finished >= total ? t.t.groupDone : t.t.groupPlayed(finished, total)}</span>}
@@ -234,13 +272,14 @@ function GroupMatrix({
             <tr>
               <th className="gm__no">№</th>
               <th className="gm__name">{t.t.player}</th>
+              {conduct && <th className="gm__rating" title={t.t.rating}>{t.conduct.ratingShort}</th>}
               {players.map((p, i) => (
                 <th key={p.entryId} className="gm__col">
                   {i + 1}
                 </th>
               ))}
-              <th className="gm__sum">{t.t.pts}</th>
-              <th className="gm__sum">{t.t.place}</th>
+              <th className="gm__sum" title={t.t.pts}>{conduct ? t.conduct.pointsShort : t.t.pts}</th>
+              <th className="gm__sum" title={t.t.place}>{conduct ? t.conduct.placeShort : t.t.place}</th>
             </tr>
           </thead>
           <tbody>
@@ -249,17 +288,18 @@ function GroupMatrix({
               const any = g.matches.some(
                 (m) => played(m) && (m.home?.entryId === p.entryId || m.away?.entryId === p.entryId),
               )
-              const cls = [advancing.has(p.entryId) ? 'is-adv' : '', p.playerId === me ? 'is-me' : ''].join(' ').trim()
+              const cls = [advancing.has(p.entryId) ? 'is-adv' : '', p.playerId === me ? 'is-me' : '', query && matchesPlayer(p, query) ? 'is-found' : ''].join(' ').trim()
               return (
                 <tr key={p.entryId} className={cls || undefined}>
                   <td className="gm__no">{i + 1}</td>
-                  <th scope="row" className="gm__name">
+                  <th scope="row" className="gm__name" title={conduct ? p.name : undefined}>
                     <EntryName entry={p} linkPlayer />
                     <PickButton entryId={p.entryId} lock={locks?.[p.entryId]} staff={staff} />
                   </th>
+                  {conduct && <td className="gm__rating">{p.rating ?? '—'}</td>}
                   {players.map((c) => cell(p, c))}
                   <td className="gm__sum">{r ? r.points : any ? earned(p.entryId) : ''}</td>
-                  <td className="gm__sum">{r?.place ?? ''}</td>
+                  <td className="gm__sum">{r && (conduct ? <span className="conduct-place">{r.place}</span> : r.place)}</td>
                 </tr>
               )
             })}
@@ -289,7 +329,7 @@ function GroupMatrix({
           )}
         </div>
       )}
-      {g.matches.some((m) => played(m) && m.resultType === 'normal' && !m.games?.length) && (
+      {!conduct && g.matches.some((m) => played(m) && m.resultType === 'normal' && !m.games?.length) && (
         <p className="small muted">{t.t.noGamePoints}</p>
       )}
       {g.standings?.rows.some((r) => r.decidedBy && r.tiedIds?.length) && (
@@ -398,12 +438,14 @@ function Box({
   medals,
   staff,
   locks,
+  onMatch,
 }: {
   m: MatchView
   titled: boolean
   medals: boolean
   staff?: StaffTools
   locks?: Record<string, LockReason | null>
+  onMatch?: ConductTools['onMatch']
 }) {
   return (
     <div className={`brk__box${m.status === 'playing' ? ' is-live' : ''}`} title={gamesOf(m) || undefined}>
@@ -414,7 +456,11 @@ function Box({
       </div>
       <span className="brk__meta">
         {m.status === 'playing' && <span className="gm__live">LIVE</span>}
-        {m.resultType === 'bye' ? t.t.bye : meta(m, true)}
+        {onMatch && m.resultType !== 'bye' && m.status !== 'annulled' && m.home && m.away ? (
+          <button type="button" className="conduct-control brk__action" onClick={() => onMatch(m)}>
+            {meta(m, true)} · {t.conduct.matchStatus[m.status] ?? m.status}
+          </button>
+        ) : m.resultType === 'bye' ? t.t.bye : meta(m, true)}
       </span>
     </div>
   )
@@ -426,12 +472,14 @@ function Tree({
   medals,
   staff,
   locks,
+  onMatch,
 }: {
   tree: Node
   main: boolean
   medals: boolean
   staff?: StaffTools
   locks?: Record<string, LockReason | null>
+  onMatch?: ConductTools['onMatch']
 }) {
   const { height, cells } = treeCells(tree)
   const lower = tree.match.label === 'lower'
@@ -480,6 +528,7 @@ function Tree({
                 medals={medals}
                 staff={staff}
                 locks={locks}
+                onMatch={onMatch}
               />
             </div>
           )
@@ -494,10 +543,12 @@ function Bracket({
   s,
   medals,
   staff,
+  onMatch,
 }: {
   s: Extract<StageView, { matches: MatchView[] }>
   medals: boolean
   staff?: StaffTools
+  onMatch?: ConductTools['onMatch']
 }) {
   const [main, ...rest] = bracketTrees(s.matches)
   if (!main) return null
@@ -511,11 +562,11 @@ function Bracket({
           <small>{t.t.placesRange(1, Math.max(maxPlace(main), ...rest.map(maxPlace)))}</small>
         )}
       </h3>
-      <Tree tree={main} main medals={medals} staff={staff} locks={s.locks} />
+      <Tree tree={main} main medals={medals} staff={staff} locks={s.locks} onMatch={onMatch} />
       {lower.map((tree) => (
         <div key={tree.match.id} className="brk__sub brk__lower">
           <h4>{t.t.lowerBranch}</h4>
-          <Tree tree={tree} main={false} medals={medals} />
+          <Tree tree={tree} main={false} medals={medals} onMatch={onMatch} />
         </div>
       ))}
       {blocks.length > 0 && (
@@ -523,7 +574,7 @@ function Bracket({
           {blocks.map((tree) => (
             <div key={tree.match.id} className="brk__sub">
               {medals && tree.leaves > 1 && <h4>{t.t.placesRange(tree.match.placeFrom ?? 0, maxPlace(tree))}</h4>}
-              <Tree tree={tree} main={false} medals={medals} />
+              <Tree tree={tree} main={false} medals={medals} onMatch={onMatch} />
             </div>
           ))}
         </div>
@@ -567,6 +618,7 @@ export function StageBlock({
   me,
   heading = false,
   staff,
+  conduct,
 }: {
   s: StageView
   stages?: StageView[]
@@ -575,24 +627,29 @@ export function StageBlock({
   heading?: boolean
   /** Conduct screen: warnings, swaps and manual places. */
   staff?: StaffTools
+  conduct?: ConductTools
 }) {
   if ('groups' in s) {
     const advancing = advancingFrom(s, stages, format)
     const points = format?.groupPoints ?? DEFAULT_POINTS
+    const query = conduct?.search.trim().toLocaleLowerCase() ?? ''
+    const groups = query ? s.groups.filter((group) => group.members.some((player) => player && matchesPlayer(player, query))) : s.groups
     return (
-      <div className="stage">
+      <div className={`stage${conduct ? ' conduct-groups' : ''}`}>
         {heading && <h2>{s.name}</h2>}
         <StageWarnings warnings={s.warnings} />
-        {s.groups.map((g) => (
+        {query && !groups.length && <p className="empty">{t.conduct.noPlayerMatches}</p>}
+        {groups.map((g) => (
           <GroupMatrix
             key={g.code}
             g={g}
-            title={s.groups.length > 1 ? `${t.t.group} ${g.code}` : s.name}
+            title={s.groups.length > 1 || (conduct && s.kind === 'groups') ? `${t.t.group} ${g.code}` : s.name}
             points={points}
             advancing={advancing}
             me={me}
             staff={staff}
             locks={s.locks}
+            conduct={conduct}
           />
         ))}
       </div>
@@ -610,7 +667,7 @@ export function StageBlock({
       </div>
       <StageWarnings warnings={s.warnings} />
       {s.matches.length ? (
-        <Bracket s={s} medals={stages.find((x) => !('groups' in x)) === s} staff={staff} />
+        <Bracket s={s} medals={stages.find((x) => !('groups' in x)) === s} staff={staff} onMatch={conduct?.onMatch} />
       ) : (
         <p className="empty">{t.t.bracketLater}</p>
       )}
