@@ -66,7 +66,7 @@ playersRouter.get(
     let outer = db.selectFrom(ranked.as('x')).selectAll()
     for (const word of searchWords(q.q ?? '')) outer = outer.where('x.search_name', 'like', `%${word}%`)
     const [rows, total] = await Promise.all([
-      outer.orderBy('x.rank').orderBy('x.last_name').limit(q.limit).offset(q.offset).execute(),
+      outer.orderBy('x.rank').orderBy('x.last_name').orderBy('x.id').limit(q.limit).offset(q.offset).execute(),
       outer.clearSelect().select((eb) => eb.fn.countAll<number>().as('n')).executeTakeFirstOrThrow(),
     ])
     res.json({

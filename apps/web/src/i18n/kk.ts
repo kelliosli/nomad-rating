@@ -223,6 +223,7 @@ export const kk: Messages = {
     showInactive: 'Белсенді еместерді көрсету',
     empty: 'Ешкім табылмады.',
     total: (n: number) => `Ойыншылар: ${n}`,
+    loaded: (count: number, total: number) => `${total} ойыншының ${count}-і жүктелді`,
   },
   p: {
     h2hPick: 'Ойыншымен салыстыру',
