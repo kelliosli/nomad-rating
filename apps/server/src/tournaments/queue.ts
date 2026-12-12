@@ -117,7 +117,7 @@ export async function hallState(t: Pick<Tournament, 'id' | 'parent_id'>) {
     .selectFrom('tournaments')
     .selectAll()
     .where((eb) => eb.or([eb('id', '=', root), eb('parent_id', '=', root)]))
-    .where('status', 'not in', ['draft', 'cancelled'])
+    .where('status', '<>', 'cancelled')
     .orderBy(sql`parent_id nulls first`)
     .orderBy('starts_at')
     .orderBy('id')

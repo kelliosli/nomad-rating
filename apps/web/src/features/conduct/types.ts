@@ -20,6 +20,7 @@ export type ConductMatch = {
   tableId: number | null
   table: number | null
   calledAt: string | null
+  startedAt?: string | null
   callCount: number
   callResponses: Partial<Record<'home' | 'away', CallResponse>>
   setsHome: number | null

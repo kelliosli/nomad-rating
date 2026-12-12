@@ -20,6 +20,8 @@ test('creating a tournament opens attendance before format and start', async ({ 
 
   await expect(page).toHaveURL(/\/manage\/tournaments\/\d+\/conduct$/)
   await expect(page.getByRole('heading', { name: 'Явка', exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Назад', exact: true })).toBeVisible()
+  await expect(page.locator('.topbar, .subnav')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Отметить всех' })).toBeDisabled()
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(page.getByRole('button', { name: 'Подтвердить состав' })).toBeVisible()
@@ -33,6 +35,13 @@ test('a small round-robin tournament is run from the conduct screen and rated', 
   const organizer = await apiAs(playwright, 'organizer')
   const ids = await smashIds(organizer)
   const t = await createPublishedTournament(organizer, ids, { title: `E2E круговой ${Date.now() % 100000}`, maxParticipants: 8, startsInDays: 20 })
+  const { startsAt } = await json<{ startsAt: string }>(await organizer.get(`/api/tournaments/${t.id}`))
+  const category = await json<{ id: number }>(await organizer.post(`/api/clubs/${ids.clubId}/tournaments`, {
+    data: {
+      title: 'Вторая категория', parentId: t.id, hallId: ids.hallId, maxParticipants: 4, fee: 0,
+      startsAt, template: 'round_robin',
+    },
+  }), 201)
   const list = (await json<{ items: { id: number }[] }>(await organizer.get('/api/players?limit=30'))).items.slice(10, 14)
   for (const [index, p] of list.entries()) {
     await json(await organizer.post(`/api/tournaments/${t.id}/entries/manual`, {
@@ -47,6 +56,12 @@ test('a small round-robin tournament is run from the conduct screen and rated', 
   await loginAs(page.request, 'organizer')
   await page.goto(`/manage/tournaments/${t.id}`)
   await page.getByRole('link', { name: 'Подготовить турнир' }).click()
+  const categories = page.getByRole('navigation', { name: 'Категории', exact: true })
+  await categories.getByRole('link', { name: 'Вторая категория' }).click()
+  await expect(page).toHaveURL(`/manage/tournaments/${category.id}/conduct`)
+  await expect(categories.getByRole('link', { name: 'Вторая категория' })).toHaveAttribute('aria-current', 'page')
+  await categories.getByRole('link', { name: 'Основная' }).click()
+  await expect(page).toHaveURL(`/manage/tournaments/${t.id}/conduct`)
   const confirm = page.getByRole('button', { name: 'Подтвердить состав' })
   const saveSeeding = page.getByRole('button', { name: 'Сохранить посев' })
   const saveFormat = page.getByRole('button', { name: 'Продолжить', exact: true })
@@ -94,24 +109,25 @@ test('a small round-robin tournament is run from the conduct screen and rated', 
   expect(started.entries.map((entry) => entry.entryId)).toEqual(ready.preparation.order)
 
   const board = page.locator('.conduct-board__main')
-  const stageTab = board.getByRole('tab', { selected: true })
-  const stageName = await stageTab.innerText()
-  const participants = board.getByRole('tab', { name: 'Участники' })
+  const sections = page.getByRole('navigation', { name: 'Разделы', exact: true })
   await expect(board.getByRole('button', { name: 'Добавить игрока' })).toHaveCount(0)
-  await participants.click()
-  const roster = board.getByRole('tabpanel', { name: 'Участники' })
+  await sections.getByRole('button', { name: 'Участники', exact: true }).click()
+  const roster = board.getByRole('region', { name: 'Участники', exact: true })
   await expect(roster.getByRole('button', { name: 'Добавить игрока' })).toBeVisible()
   await expect(roster.getByRole('button', { name: 'Заменить', exact: true })).toHaveCount(4)
-  await board.getByRole('tab', { name: stageName, exact: true }).click()
+  await sections.getByRole('button', { name: 'Зал', exact: true }).click()
   await expect(roster).toHaveCount(0)
 
   await page.getByRole('button', { name: /^Вызвать → \d+$/ }).first().click()
-  const card = page.locator('.tablecard--called')
+  const card = page.locator('.conduct-hall__active .conduct-hall__row.is-called')
   await expect(card).toHaveCount(1)
-  await card.getByRole('button', { name: 'Начали' }).click()
-  await expect(page.locator('.tablecard--playing')).toHaveCount(1)
+  await card.click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Начали' }).click()
+  const playing = page.locator('.conduct-hall__active .conduct-hall__row.is-playing')
+  await expect(playing).toHaveCount(1)
 
-  await page.locator('.tablecard--playing').getByRole('button', { name: 'Счёт' }).click()
+  await playing.click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Счёт', exact: true }).click()
   const score = page.getByRole('dialog')
   const save = score.getByRole('button', { name: 'Сохранить счёт' })
   await expect(save).toBeDisabled()
@@ -129,8 +145,9 @@ test('a small round-robin tournament is run from the conduct screen and rated', 
   }
 
   await page.reload()
-  await page.getByRole('button', { name: 'Закрыть турнир' }).click()
-  await page.getByRole('dialog').getByRole('button', { name: 'Да' }).click()
+  await page.getByRole('button', { name: 'Изменения по ходу турнира' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Закрыть турнир' }).click()
+  await page.getByRole('dialog', { name: 'Закрыть турнир и подвести итоги?' }).getByRole('button', { name: 'Да' }).click()
   await expect(page.getByText('Турнир закрыт: места и рейтинг подсчитаны.')).toBeVisible()
 
   const done = await json<{ status: string; participants: { place: number | null; ratingChange: { delta: number } | null }[] }>(await organizer.get(`/api/tournaments/${t.slug}`))
