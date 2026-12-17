@@ -209,8 +209,9 @@ export const kk: Messages = {
     forPlaces: (a: number, b: number) => (a === b ? `${a}-орын үшін` : `${a}–${b}-орындар үшін`),
   },
   r: {
+    filters: 'Сүзгілер',
     ageFrom: 'Жасы, бастап',
-    ageTo: 'дейін',
+    ageTo: 'Жасы, дейін',
     title: 'Рейтинг-тізім',
     lead: 'Қазақстан бойынша бірыңғай Эло рейтингі.',
     gender: 'Жынысы',

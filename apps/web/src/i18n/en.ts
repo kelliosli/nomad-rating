@@ -209,8 +209,9 @@ export const en: Messages = {
     forPlaces: (a: number, b: number) => (a === b ? `For place ${a}` : `For places ${a}–${b}`),
   },
   r: {
+    filters: 'Filters',
     ageFrom: 'Age from',
-    ageTo: 'to',
+    ageTo: 'Age to',
     title: 'Rating list',
     lead: 'Unified Elo rating for Kazakhstan.',
     gender: 'Gender',

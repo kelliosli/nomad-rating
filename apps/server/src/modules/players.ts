@@ -19,32 +19,39 @@ const listQuery = z.object({
   ageMin: z.coerce.number().int().optional(),
   ageMax: z.coerce.number().int().optional(),
   q: z.string().trim().max(100).optional(),
+  scope: z.enum(['all']).optional(),
   inactive: z.enum(['true', 'false']).default('false'),
   ...pageQuery,
 })
 
 export const playerName = (p: { first_name: string; last_name: string }) => `${p.last_name} ${p.first_name}`
 
-/** Rating list (spec 6.5): players with a rated match or an RTTF rating; filters by city, gender, age and name. */
+/** Rating list (spec 6.5), with optional name search across the player directory. */
 playersRouter.get(
   '/',
   handler(async (req, res) => {
     const q = parseQuery(listQuery, req)
+    const words = searchWords(q.q ?? '')
+    const searchAll = q.scope === 'all' && words.length > 0
     const year = new Date().getFullYear()
     const monthAgo = new Date(Date.now() - 30 * 86400000)
     let base = db
-      .selectFrom('player_ratings as r')
-      .innerJoin('players as p', 'p.id', 'r.player_id')
+      .selectFrom('players as p')
+      .leftJoin('player_ratings as r', (join) => join
+        .onRef('r.player_id', '=', 'p.id')
+        .on('r.kind', '=', q.kind)
+        .on('r.rating', 'is not', null)
+        .on((eb) => eb.or([eb('r.rated_matches', '>', 0), eb('r.source', '=', 'rttf')])))
       .leftJoin('cities as c', 'c.id', 'p.city_id')
-      .where('r.kind', '=', q.kind)
-      .where('r.rating', 'is not', null)
-      .where((eb) => eb.or([eb('r.rated_matches', '>', 0), eb('r.source', '=', 'rttf')]))
     if (q.city) base = base.where('c.slug', '=', q.city)
     if (q.gender) base = base.where('p.gender', '=', q.gender)
     if (q.ageMin != null) base = base.where('p.birth_year', '<=', year - q.ageMin)
     if (q.ageMax != null) base = base.where('p.birth_year', '>=', year - q.ageMax)
-    const { inactiveDays } = await ratingParams(db)
-    if (q.inactive !== 'true') base = base.where((eb) => eb.or([eb('r.last_rated_at', '>', new Date(Date.now() - inactiveDays * 86400000)), eb('r.last_rated_at', 'is', null)]))
+    if (!searchAll) base = base.where('r.player_id', 'is not', null)
+    if (!searchAll && q.inactive !== 'true') {
+      const { inactiveDays } = await ratingParams(db)
+      base = base.where((eb) => eb.or([eb('r.last_rated_at', '>', new Date(Date.now() - inactiveDays * 86400000)), eb('r.last_rated_at', 'is', null)]))
+    }
     const ranked = base.select([
       'p.id',
       'p.first_name',
@@ -64,7 +71,7 @@ playersRouter.get(
       ),
     ])
     let outer = db.selectFrom(ranked.as('x')).selectAll()
-    for (const word of searchWords(q.q ?? '')) outer = outer.where('x.search_name', 'like', `%${word}%`)
+    for (const word of words) outer = outer.where('x.search_name', 'like', `%${word}%`)
     const [rows, total] = await Promise.all([
       outer.orderBy('x.rank').orderBy('x.last_name').orderBy('x.id').limit(q.limit).offset(q.offset).execute(),
       outer.clearSelect().select((eb) => eb.fn.countAll<number>().as('n')).executeTakeFirstOrThrow(),
@@ -81,8 +88,8 @@ playersRouter.get(
         city: r.city,
         rating: r.rating,
         change30d: r.rating_30d_ago == null ? null : (r.rating ?? 0) - r.rating_30d_ago,
-        matches: r.matches,
-        winRate: r.matches ? Math.round((r.wins / r.matches) * 100) : null,
+        matches: r.matches ?? 0,
+        winRate: r.matches ? Math.round(((r.wins ?? 0) / r.matches) * 100) : null,
       })),
     })
   }),

@@ -922,6 +922,9 @@
   min-height: 36px;
   font-size: 13px;
 }
+.rating-filters {
+  margin-top: 10px;
+}
 .check {
   display: inline-flex;
   align-items: center;
