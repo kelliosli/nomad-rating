@@ -47,11 +47,12 @@ const time = (iso: string) => new Date(iso).toLocaleString(intlTag, { day: 'nume
 
 export function InvitationPlayerSearch({ excluded, onPick, disabled, accountOnly = false, actionLabel = t.teams.invite }: {
   excluded: number[]
-  onPick: (id: number) => void
+  onPick: (id: number, hasAccount: boolean) => void
   disabled?: boolean
   accountOnly?: boolean
-  actionLabel?: string
+  actionLabel?: string | ((hasAccount: boolean) => string)
 }) {
+  const labelFor = (hasAccount: boolean) => (typeof actionLabel === 'string' ? actionLabel : actionLabel(hasAccount))
   const [q, setQ] = useState('')
   const [results, setResults] = useState<{ query: string; players: Found[] | null } | null>(null)
   const query = q.trim()
@@ -87,8 +88,8 @@ export function InvitationPlayerSearch({ excluded, onPick, disabled, accountOnly
                   {accountOnly && !player.hasAccount ? (
                     <small className="muted">{t.teams.searchNoAccount}</small>
                   ) : (
-                    <button type="button" disabled={disabled} aria-label={`${actionLabel} ${player.name}`}
-                      onClick={() => onPick(player.id)}>{actionLabel}</button>
+                    <button type="button" disabled={disabled} aria-label={`${labelFor(player.hasAccount)} ${player.name}`}
+                      onClick={() => onPick(player.id, player.hasAccount)}>{labelFor(player.hasAccount)}</button>
                   )}
                 </li>
               ))}

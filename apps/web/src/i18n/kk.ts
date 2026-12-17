@@ -1388,6 +1388,7 @@ export const kk: Messages = {
   },
   pairReg: {
     registerWithPartner: 'Тіркелу үшін серіктес таңдаңыз',
+    consentHint: 'Nomad аккаунты бар серіктеске шақыру жіберіледі: ол қабылдағанда жұп тіркеледі. Аккаунты жоқ ойыншыны бірден жазуға болады.',
     registeredByPartner: 'Сізді жұпқа тіркеді',
     waitlistedByPartner: 'Жұбыңызды күту тізіміне қосты',
     invite: "Серіктесті шақыру",

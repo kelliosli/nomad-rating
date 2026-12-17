@@ -296,17 +296,7 @@ teamEntriesRouter.post(
     const id = intParam(req, 'id')
     const actor = me(req)
     const { partnerId } = parseBody(z.object({ partnerId: playerIdSchema }), req)
-    const result = await db.transaction().execute(async (trx) => {
-      const result = await registerPublicPair(trx, id, partnerId, actor)
-      const partner = await trx.selectFrom('players').select('user_id').where('id', '=', partnerId).executeTakeFirstOrThrow()
-      if (partner.user_id != null) {
-        await notify({ userId: partner.user_id, type: 'registration_confirmed', data: {
-          tournamentId: id, slug: result.tournament.slug, title: result.tournament.title,
-          pairName: result.pairName, entryStatus: result.entry.status,
-        } }, trx)
-      }
-      return result
-    })
+    const result = await db.transaction().execute((trx) => registerPublicPair(trx, id, partnerId, actor))
     pairChanged(id, result.tournament.parent_id)
     res.status(201).json(result.entry)
   }),

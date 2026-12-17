@@ -243,7 +243,7 @@ test('a mixed tournament keeps bulk singles registration and opens the team sign
 })
 
 
-test('direct doubles registration shows the seed sum and either partner can cancel', async ({ playwright, page }) => {
+test('a partner with an account is invited, the pair shows the seed sum and either partner can cancel', async ({ playwright, page }) => {
   const [organizer, sender, partner] = await Promise.all([
     apiAs(playwright, 'organizer'), apiAs(playwright, 'player'), apiAs(playwright, 'newbie'),
   ])
@@ -261,18 +261,18 @@ test('direct doubles registration shows the seed sum and either partner can canc
   const [firstRating, secondRating] = await Promise.all([seedRating(senderId), seedRating(partnerId)])
   await json(await page.request.post('/api/auth/login', { data: { email: emailOf('player'), password: PASSWORD } }))
   await page.goto(`/t/${tournament.slug}?view=public&register=1`)
+  await json(await sender.post(`${path}/pair-entries`, { data: { partnerId } }), 409)
   const search = page.getByRole('searchbox', { name: 'Фамилия и имя' })
   await search.fill('Ермекова')
-  await page.getByRole('button', { name: 'Записать Ермекова Дана' }).click()
-  await expect(search).toHaveCount(0)
+  await page.getByRole('button', { name: 'Пригласить Ермекова Дана' }).click()
+  await expect(page.getByText('Пригласить партнёра', { exact: false }).first()).toBeVisible()
+  expect((await json<Detail>(await partner.get(path))).myEntry).toBeNull()
+  const [invitation] = await json<{ id: number; status: string }[]>(await partner.get(invitationPath(tournament.id)))
+  expect(invitation).toMatchObject({ status: 'sent', outgoing: false })
+  await json(await partner.post(`${invitationPath(tournament.id)}/${invitation!.id}/accept`))
   const detail = await json(await partner.get(path))
   expect(detail.myEntry).toMatchObject({ status: 'paid', rating: firstRating + secondRating, roster: [senderId, partnerId] })
   expect(detail.avgRating).toBe(firstRating + secondRating)
-  const inbox = await json(await partner.get('/api/notifications?limit=15'))
-  expect(inbox.items).toEqual(expect.arrayContaining([expect.objectContaining({
-    type: 'registration_confirmed',
-    data: expect.objectContaining({ tournamentId: tournament.id, pairName: detail.myEntry.name }),
-  })]))
 
   await json(await page.request.post('/api/auth/login', { data: { email: emailOf('newbie'), password: PASSWORD } }))
   await page.goto(`/t/${tournament.slug}?view=public`)

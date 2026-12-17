@@ -1388,6 +1388,7 @@ export const en: Messages = {
   },
   pairReg: {
     registerWithPartner: 'Choose a partner to register with',
+    consentHint: 'A partner with a Nomad account gets an invitation, and the pair is registered once they accept it. A player without an account can be registered right away.',
     registeredByPartner: 'You were registered in a pair',
     waitlistedByPartner: 'Your pair was added to the waitlist',
     invite: "Invite a partner",
