@@ -191,6 +191,35 @@ export function GroupMatrix({
     const m = between(row.entryId, col.entryId)
     if (!m) return <td key={col.entryId} />
     const home = m.home?.entryId === row.entryId
+    if (conduct && m.status !== 'annulled' && m.resultType !== 'bye') {
+      const live = m.status === 'called' || m.status === 'playing'
+      const result = played(m)
+      const own = home ? m.setsHome : m.setsAway
+      const other = home ? m.setsAway : m.setsHome
+      const score = own != null && other != null ? `${own}:${other}` : t.t.walkoverShort
+      const table = m.table != null ? `${t.t.table} ${m.table}` : ''
+      const value = result ? score : live ? table : ''
+      const status = t.conduct.matchStatus[m.status] ?? m.status
+      const label = `${row.name} – ${col.name} · ${value || status}`
+      const tone = result ? (m.winnerEntryId === row.entryId ? 'is-win' : 'is-loss') : live ? 'is-live' : ''
+      return (
+        <td key={col.entryId} className={`gm__cell ${tone}`}>
+          <button
+            type="button"
+            className="conduct-match-cell"
+            aria-label={label}
+            title={`${label}${value ? ` · ${status}` : ''}`}
+            onClick={() => conduct.onMatch(m)}
+          >
+            {value || (conduct.readyMatches.has(m.id) && (
+              <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M2 6v4h4l6 3V3L6 6H2Zm2 4 1 4m9-7v2" />
+              </svg>
+            ))}
+          </button>
+        </td>
+      )
+    }
     if (m.status === 'playing' || (scoreboard && m.status === 'called')) {
       return (
         <td key={col.entryId} className="gm__cell is-live">
@@ -246,7 +275,7 @@ export function GroupMatrix({
   }
 
   return (
-    <section className={`panel gm${scoreboard ? ' gm--scoreboard' : ''}`}>
+    <section className={`panel gm${conduct ? ' gm--conduct' : ''}${scoreboard ? ' gm--scoreboard' : ''}`}>
       <div className="gm__head">
         {scoreboard ? <h2>{title}</h2> : <h3>{title}</h3>}
         {total > 0 && <span>{finished >= total ? t.t.groupDone : t.t.groupPlayed(finished, total)}</span>}
@@ -257,6 +286,7 @@ export function GroupMatrix({
             <tr>
               <th className="gm__no">№</th>
               <th className="gm__name">{t.t.player}</th>
+              {conduct && <th className="gm__rating" title={t.t.rating}>{t.conduct.ratingShort}</th>}
               {scoreboard && <th className="gm__rating">{t.t.rating}</th>}
               {players.map((p, i) => (
                 <th key={p.entryId} className="gm__col">
@@ -273,7 +303,7 @@ export function GroupMatrix({
               const any = g.matches.some(
                 (m) => played(m) && (m.home?.entryId === p.entryId || m.away?.entryId === p.entryId),
               )
-              const cls = [advancing?.has(p.entryId) ? 'is-adv' : '', p.playerId === me ? 'is-me' : ''].join(' ').trim()
+              const cls = [advancing?.has(p.entryId) ? 'is-adv' : '', p.playerId === me ? 'is-me' : '', query && matchesPlayer(p, query) ? 'is-found' : ''].join(' ').trim()
               return (
                 <tr key={p.entryId} className={cls || undefined}>
                   <td className="gm__no">{i + 1}</td>
@@ -281,6 +311,7 @@ export function GroupMatrix({
                     <EntryName entry={p} linkPlayer />
                     <PickButton entryId={p.entryId} lock={locks?.[p.entryId]} staff={staff} />
                   </th>
+                  {conduct && <td className="gm__rating">{p.rating ?? '—'}</td>}
                   {scoreboard && <td className="gm__rating">{p.rating ?? p.startLevel ?? '—'}</td>}
                   {players.map((c) => cell(p, c))}
                   <td className="gm__sum">{r ? r.points : any ? earned(p.entryId) : ''}</td>
@@ -314,7 +345,7 @@ export function GroupMatrix({
           )}
         </div>
       )}
-      {!scoreboard && g.matches.some((m) => played(m) && m.resultType === 'normal' && !m.games?.length) && (
+      {!conduct && !scoreboard && g.matches.some((m) => played(m) && m.resultType === 'normal' && !m.games?.length) && (
         <p className="small muted">{t.t.noGamePoints}</p>
       )}
       {!scoreboard && g.standings?.rows.some((r) => r.decidedBy && r.tiedIds?.length) && (

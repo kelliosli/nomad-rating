@@ -103,9 +103,7 @@ export async function conductState(t: Tournament) {
       .sort((a, b) => b.finished_at!.getTime() - a.finished_at!.getTime())
       .slice(0, 20)
       .map(view),
-    entries: entries
-      .map((e) => ({ entryId: e.id, playerId: e.player_id, name: playerName(e), status: e.status, seed: e.seed, checkedInAt: e.checked_in_at, members: e.roster?.length ? e.roster.map((id) => ({ playerId: id, name: memberName.get(id) ?? '', present: e.checked_in_players.includes(id) })) : null, rating: e.rating_at_start ?? e.rating ?? e.start_level }))
-      .sort((a, b) => (a.seed ?? 1e6) - (b.seed ?? 1e6) || b.rating - a.rating),
+    entries: seats.sort((a, b) => (a.seed ?? 1e6) - (b.seed ?? 1e6) || b.rating - a.rating),
   }
 }
 
