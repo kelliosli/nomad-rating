@@ -62,6 +62,7 @@ export function MyBookings({ title, footer }: { title?: string; footer?: ReactNo
                         <Link to={`/club/${b.club_slug}`}>{b.club}</Link> · {t.me.table} {b.table_number} ·{' '}
                         {formatTenge(b.price)}
                       </div>
+                      {b.address && <div className="small muted">{b.address}</div>}
                     </div>
                     <div className="row">
                       <span className={`chip ${BOOKING_TONE[b.status] ?? ''}`}>{t.b.status[b.status] ?? b.status}</span>

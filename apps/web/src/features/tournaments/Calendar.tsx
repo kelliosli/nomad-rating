@@ -75,46 +75,27 @@ function MonthGrid({ rows }: { rows: Card[] }) {
   )
 }
 
-/** One tournament in the list: pills, title, where and seats on the left, fee and the next step on the right. */
 function TournamentRow({ x, past }: { x: Card; past: boolean }) {
   const live = x.status === 'running'
-  const open = x.status === 'published'
-  const full = x.taken >= x.maxParticipants
   const limits = restrictionLabel(x.restrictions)
   return (
-    <article className={`trow${live ? ' trow--live' : ''}${past ? ' trow--past' : ''}`}>
-      <div className="trow__body">
-        <div className="row trow__pills">
-          {open ? <span className="chip chip--ok">{t.t.status.published}</span> : <StatusChip status={x.status} />}
-          {x.isRated && <span className="chip">{t.t.rated}</span>}
-          {limits && <span className="chip chip--holo">{limits}</span>}
-        </div>
-        <Link className="trow__title" to={`/t/${x.slug}`}>
-          {x.title}
-        </Link>
-        <p className="trow__meta">
-          {formatTime(x.startsAt)}–{formatTime(x.estimatedEndAt)} · {x.club.name}
-          {x.city ? ` · ${x.city}` : ''}
-        </p>
-        {!past && <p className="trow__meta">{full && open ? t.t.full : t.t.taken(x.taken, x.maxParticipants)}</p>}
+    <Link className={`trow${live ? ' trow--live' : ''}${past ? ' trow--past' : ''}`} to={`/t/${x.slug}`}>
+      <div className="trow__heading">
+        <span className="trow__title">{x.title}</span>
+        <StatusChip status={x.status} />
+        {limits && <span className="chip chip--holo">{limits}</span>}
       </div>
-      <div className="trow__side">
-        <p className="trow__fee">{x.fee ? formatTenge(x.fee) : t.common.free}</p>
-        {live ? (
-          <Link className="button button--primary button--sm" to={`/t/${x.slug}`}>
-            {t.t.watchLive} →
-          </Link>
-        ) : (
-          <Link className={`button button--sm${open && !full ? ' button--primary' : ''}`} to={`/t/${x.slug}`}>
-            {open ? (full ? t.t.registerWait : t.t.register) : t.t.details} →
-          </Link>
-        )}
-      </div>
-    </article>
+      <time className="trow__time" dateTime={x.startsAt}>{formatTime(x.startsAt)}</time>
+      <span className="trow__seats" title={t.t.taken(x.taken, x.maxParticipants)}>
+        <span aria-hidden="true">{x.taken}/{x.maxParticipants}</span>
+        <span className="visually-hidden">{t.t.taken(x.taken, x.maxParticipants)}</span>
+      </span>
+      <span className="trow__fee">{x.fee ? formatTenge(x.fee) : t.common.free}</span>
+      <span className="trow__arrow" aria-hidden="true">→</span>
+    </Link>
   )
 }
 
-/** The list grouped by day with the big date on the left (UI prototypes). */
 function cards(rows: Card[], past = false) {
   const days: [string, Card[]][] = []
   for (const r of rows) {
@@ -125,23 +106,16 @@ function cards(rows: Card[], past = false) {
   }
   return (
     <div className="tdays">
-      {days.map(([d, list]) => {
-        const [weekday, date] = formatDate(list[0]!.startsAt).split(', ')
-        return (
-          <section key={d} className="tday">
-            <div className="tday__date">
-              <b>{d.slice(8)}</b>
-              <span className="tday__dow">{weekday}</span>
-              <span className="tday__label">{date}</span>
-            </div>
-            <div className="tday__list">
-              {list.map((x) => (
-                <TournamentRow key={x.id} x={x} past={past} />
-              ))}
-            </div>
-          </section>
-        )
-      })}
+      {days.map(([d, list]) => (
+        <section key={d} className="tday">
+          <h3 className="tday__date"><time dateTime={d}>{formatDate(list[0]!.startsAt)}</time></h3>
+          <div className="tday__list">
+            {list.map((x) => (
+              <TournamentRow key={x.id} x={x} past={past} />
+            ))}
+          </div>
+        </section>
+      ))}
     </div>
   )
 }
@@ -210,7 +184,7 @@ export function Calendar() {
   const canCreate = me.clubs.some((c) => c.status !== 'blocked' && (c.role === 'organizer' || c.rights.includes('tournaments')))
 
   return (
-    <main className="page">
+    <main className="page tournament-calendar">
       <header className="pagehead">
         <div className="row row--between">
           <h1>{t.t.title}</h1>
