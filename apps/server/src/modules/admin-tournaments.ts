@@ -1,6 +1,7 @@
 // Platform admin «Турниры»: every tournament of every club, lifecycle moves (forward and back) with reasons,
 // participants, draw, matches, settings, rating and history. Reuses the club services; every change is audited.
 
+import { tournamentEntryName } from '../tournaments/entry-name.ts'
 import { Router } from 'express'
 import type { Request } from 'express'
 import { sql } from 'kysely'
@@ -20,7 +21,6 @@ import { isRatingTournament } from '../rating/service.ts'
 import { bus } from '../realtime/bus.ts'
 import { busyElsewhere } from '../tournaments/busy.ts'
 import { completeStage, finishTournament, recordResult, replaceEntryPlayer, startTournament, withdrawEntry } from '../tournaments/structure.ts'
-import { playerName } from './players.ts'
 import { cancelTournament, updateSchema, updateTournament } from './tournament-admin.ts'
 import { publishTournament, registerPlayer, structure } from './tournaments.ts'
 
@@ -434,11 +434,11 @@ adminTournamentsRouter.get(
       .leftJoin('teams as tm', 'tm.id', 'e.team_id')
       .leftJoin('payments as pay', 'pay.id', 'e.payment_id')
       .leftJoin('player_ratings as r', (j) => j.onRef('r.player_id', '=', 'p.id').on('r.kind', '=', 'singles'))
-      .select(['e.id', 'e.status', 'e.waitlist_position', 'e.seed', 'e.final_place', 'e.checked_in_at', 'e.created_at', 'p.id as player_id', 'p.first_name', 'p.last_name', 'tm.name as team', 'r.rating', 'pay.method as payment_method', 'pay.status as payment_status'])
+      .select(['e.id', 'e.status', 'e.waitlist_position', 'e.seed', 'e.final_place', 'e.checked_in_at', 'e.created_at', 'p.id as player_id', 'p.first_name', 'p.last_name', 'tm.name as team', tournamentEntryName().as('name'), 'r.rating', 'pay.method as payment_method', 'pay.status as payment_status'])
       .where('e.tournament_id', '=', t.id)
       .orderBy('e.created_at')
       .execute()
-    res.json(rows.map(({ first_name, last_name, ...r }) => ({ ...r, name: r.team ?? playerName({ first_name, last_name }) })))
+    res.json(rows.map(({ first_name: _first, last_name: _last, ...r }) => r))
   }),
 )
 
@@ -539,7 +539,7 @@ adminTournamentsRouter.get(
       .selectFrom('entries as e')
       .innerJoin('players as p', 'p.id', 'e.player_id')
       .leftJoin('teams as tm', 'tm.id', 'e.team_id')
-      .select(['e.id', 'e.seed', 'e.rating_at_start', 'p.first_name', 'p.last_name', 'tm.name as team'])
+      .select(['e.id', 'e.seed', 'e.rating_at_start', 'p.first_name', 'p.last_name', 'tm.name as team', tournamentEntryName().as('name')])
       .where('e.tournament_id', '=', t.id)
       .where('e.seed', 'is not', null)
       .orderBy('e.seed')
@@ -547,7 +547,7 @@ adminTournamentsRouter.get(
     res.json({
       stages: await structure(t, { staff: true }),
       locked: Boolean(played),
-      seeds: seeds.map((s) => ({ entryId: s.id, seed: s.seed, rating: s.rating_at_start, name: s.team ?? playerName(s) })),
+      seeds: seeds.map((s) => ({ entryId: s.id, seed: s.seed, rating: s.rating_at_start, name: s.name })),
     })
   }),
 )
@@ -645,8 +645,8 @@ adminTournamentsRouter.get(
         's.name as stage',
         's.kind as stage_kind',
         'g.code as group',
-        sql<string | null>`coalesce(htm.name, hp.last_name || ' ' || hp.first_name)`.as('home'),
-        sql<string | null>`coalesce(atm.name, ap.last_name || ' ' || ap.first_name)`.as('away'),
+        tournamentEntryName('he', 'hp', 'htm').as('home'),
+        tournamentEntryName('ae', 'ap', 'atm').as('away'),
       ])
       .where('m.tournament_id', '=', t.id)
       .where('m.result_type', 'is distinct from', 'bye')

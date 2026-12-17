@@ -20,6 +20,9 @@ import { addMember, answerInvitation, createTeam, loadTeam, invite, joinByLink, 
 import { callGame, captainSide, loadMeeting, meetingView, recordGame, submitLineup } from '../teams/meeting.ts'
 import { playerName } from './players.ts'
 import { createClubPlayer, findDuplicates } from './club-players.ts'
+import { checkIn } from './checkin.ts'
+import { notify } from '../notify/index.ts'
+import { answerPairInvitation, pairInvitations, registerManualPair, registerPublicPair, sendPairInvitation, swapPairPartners } from '../teams/tournament-pairs.ts'
 
 export const teamsRouter = Router()
 export const teamEntriesRouter = Router()
@@ -39,7 +42,7 @@ async function teamView(teamId: number, viewerPlayerId: number | null) {
     .leftJoin('cities as c', 'c.id', 'p.city_id')
     .leftJoin('player_ratings as s', (j) => j.onRef('s.player_id', '=', 'p.id').on('s.kind', '=', 'singles'))
     .leftJoin('player_ratings as d', (j) => j.onRef('d.player_id', '=', 'p.id').on('d.kind', '=', 'doubles'))
-    .select(['p.id', 'p.first_name', 'p.last_name', 'p.birth_year', 'p.photo_url', 'p.user_id', 'c.region_ru as region', 'm.role', 'm.status', 's.rating as singles', 'd.rating as doubles'])
+    .select(['p.id', 'p.first_name', 'p.last_name', 'p.birth_year', 'p.gender', 'p.photo_url', 'p.user_id', 'c.region_ru as region', 'm.role', 'm.status', 's.rating as singles', 'd.rating as doubles'])
     .where('m.team_id', '=', teamId)
     .where('m.status', '=', 'active')
     .orderBy('m.joined_at')
@@ -73,7 +76,7 @@ async function teamView(teamId: number, viewerPlayerId: number | null) {
     joinToken: captain ? team.join_token : undefined,
     complete: members.length >= team.min_size,
     belowMinimum: members.length < team.min_size && entries.some((e) => ['awaiting_payment', 'paid', 'waitlist', 'invited'].includes(e.status)),
-    members: members.map((m) => ({ id: m.id, name: playerName(m), photoUrl: m.photo_url, hasAccount: m.user_id != null, birthYear: m.birth_year, region: m.region, role: m.role, singles: m.singles, doubles: m.doubles })),
+    members: members.map((m) => ({ id: m.id, name: playerName(m), photoUrl: m.photo_url, hasAccount: m.user_id != null, birthYear: m.birth_year, gender: m.gender, region: m.region, role: m.role, singles: m.singles, doubles: m.doubles })),
     invitations: invitations.map((i) => ({ id: i.id, playerId: i.player_id, name: playerName(i), direction: i.direction, status: i.status, expiresAt: i.expires_at })),
     entries: entries.map((e) => ({ id: e.id, status: e.status, tournamentId: e.tournament_id, slug: e.slug, title: e.title, startsAt: e.starts_at })),
   }
@@ -83,7 +86,8 @@ teamsRouter.get(
   '/my',
   handler(async (req, res) => {
     const { playerId } = me(req)
-    const ids = await db.selectFrom('team_members').select('team_id').where('player_id', '=', playerId).where('status', '=', 'active').execute()
+    const ids = await db.selectFrom('team_members as m').innerJoin('teams as t', 't.id', 'm.team_id')
+      .select('m.team_id').where('m.player_id', '=', playerId).where('m.status', '=', 'active').where('t.tournament_id', 'is', null).execute()
     const teams = await Promise.all(ids.map((r) => teamView(r.team_id, playerId)))
     const incoming = await db
       .selectFrom('team_invitations as i')
@@ -103,17 +107,18 @@ teamsRouter.get(
   '/players',
   handler(async (req, res) => {
     requireUser(req)
-    const { q } = parseQuery(z.object({ q: z.string().trim().min(2).max(60) }), req)
+    const { q, accountOnly } = parseQuery(z.object({ q: z.string().trim().min(2).max(60), accountOnly: z.literal('1').optional() }), req)
     let query = db
       .selectFrom('players as p')
       .leftJoin('cities as c', 'c.id', 'p.city_id')
       .leftJoin('player_ratings as r', (j) => j.onRef('r.player_id', '=', 'p.id').on('r.kind', '=', 'singles'))
-      .select(['p.id', 'p.first_name', 'p.last_name', 'p.birth_year', 'p.photo_url', 'c.region_ru as region', 'c.name_ru as city', 'r.rating'])
+      .select(['p.id', 'p.first_name', 'p.last_name', 'p.birth_year', 'p.photo_url', 'p.user_id', 'c.region_ru as region', 'c.name_ru as city', 'r.rating'])
       .orderBy('p.last_name')
       .limit(20)
+    if (accountOnly) query = query.where('p.user_id', 'is not', null)
     for (const word of searchWords(q)) query = query.where('p.search_name', 'like', `%${word}%`)
     const rows = await query.execute()
-    res.json(rows.map((r) => ({ id: r.id, name: playerName(r), photoUrl: r.photo_url, birthYear: r.birth_year, region: r.region, city: r.city, rating: r.rating })))
+    res.json(rows.map((r) => ({ id: r.id, name: playerName(r), photoUrl: r.photo_url, hasAccount: r.user_id != null, birthYear: r.birth_year, region: r.region, city: r.city, rating: r.rating })))
   }),
 )
 
@@ -140,7 +145,7 @@ teamsRouter.post(
 teamsRouter.get(
   '/join/:token',
   handler(async (req, res) => {
-    const team = await db.selectFrom('teams as t').innerJoin('players as c', 'c.id', 't.captain_player_id').select(['t.id', 't.name', 't.kind', 't.approve_joins', 'c.first_name', 'c.last_name']).where('t.join_token', '=', String(req.params.token)).executeTakeFirst()
+    const team = await db.selectFrom('teams as t').innerJoin('players as c', 'c.id', 't.captain_player_id').select(['t.id', 't.name', 't.kind', 't.approve_joins', 'c.first_name', 'c.last_name']).where('t.join_token', '=', String(req.params.token)).where('t.tournament_id', 'is', null).executeTakeFirst()
     if (!team) throw notFound('team.not_found')
     res.json({ id: team.id, name: team.name, kind: team.kind, approveJoins: team.approve_joins, captain: playerName(team) })
   }),
@@ -219,7 +224,12 @@ teamsRouter.post(
     const actor = me(req)
     const answer = z.enum(['accept', 'decline', 'revoke']).parse(req.params.answer)
     const to = ({ accept: 'accepted', decline: 'declined', revoke: 'revoked' } as const)[answer]
-    res.json(await db.transaction().execute((trx) => answerInvitation(trx, intParam(req, 'invId'), to, actor)))
+    const invitationId = intParam(req, 'invId')
+    const result = await db.transaction().execute((trx) => answerInvitation(trx, invitationId, to, actor))
+    const captain = await db.selectFrom('team_invitations as i').innerJoin('teams as t', 't.id', 'i.team_id')
+      .innerJoin('players as p', 'p.id', 't.captain_player_id').select(['p.user_id', 't.id']).where('i.id', '=', invitationId).executeTakeFirst()
+    if (captain?.user_id) bus.publish(`user:${captain.user_id}`, 'team.roster_changed', { teamId: captain.id })
+    res.json(result)
   }),
 )
 
@@ -263,6 +273,119 @@ teamsRouter.post(
 // ---------------------------------------------------------------------------
 // Under /tournaments: team entries and meetings
 
+const playerIdSchema = z.number().int().positive()
+const playerPairSchema = z.tuple([playerIdSchema, playerIdSchema])
+const selectionSchema = z.object({ entryId: playerIdSchema, playerId: playerIdSchema, roster: playerPairSchema })
+
+async function pairOrganizer(req: Request) {
+  const id = intParam(req, 'id')
+  const tournament = await db.selectFrom('tournaments').select(['club_id', 'hall_id', 'parent_id']).where('id', '=', id).executeTakeFirst()
+  if (!tournament) throw notFound('tournament.not_found')
+  const user = await requireClubRight(req, tournament.club_id, 'tournaments', { tournamentId: id, hallId: tournament.hall_id })
+  return { id, tournament, user }
+}
+
+function pairChanged(id: number, parentId: number | null) {
+  bus.publish(`tournament:${id}`, 'tournament.entries_changed', { tournamentId: id })
+  if (parentId != null) bus.publish(`tournament:${parentId}`, 'tournament.entries_changed', { tournamentId: id })
+}
+
+teamEntriesRouter.post(
+  '/:id/pair-entries',
+  handler(async (req, res) => {
+    const id = intParam(req, 'id')
+    const actor = me(req)
+    const { partnerId } = parseBody(z.object({ partnerId: playerIdSchema }), req)
+    const result = await db.transaction().execute((trx) => registerPublicPair(trx, id, partnerId, actor))
+    pairChanged(id, result.tournament.parent_id)
+    res.status(201).json(result.entry)
+  }),
+)
+
+teamEntriesRouter.get(
+  '/:id/pair-invitations',
+  handler(async (req, res) => {
+    res.json(await pairInvitations(intParam(req, 'id'), me(req).playerId))
+  }),
+)
+
+teamEntriesRouter.post(
+  '/:id/pair-invitations',
+  handler(async (req, res) => {
+    const id = intParam(req, 'id')
+    const actor = me(req)
+    const { partnerId } = parseBody(z.object({ partnerId: playerIdSchema }), req)
+    const result = await db.transaction().execute(async (trx) => {
+      const result = await sendPairInvitation(trx, id, partnerId, actor)
+      if (result.recipient) {
+        const player = await trx.selectFrom('players').select(['first_name', 'last_name']).where('id', '=', actor.playerId).executeTakeFirstOrThrow()
+        const { tournament } = result
+        await notify({ userId: result.recipient, type: 'team_invitation', data: {
+          pairInvitationId: result.invitation.id, slug: tournament.slug, tournamentTitle: tournament.title,
+          categoryName: tournament.category_name, sender: playerName(player),
+        } }, trx)
+      }
+      return result
+    })
+    if (result.recipient) bus.publish(`user:${result.recipient}`, 'pair.invitation_changed', { tournamentId: id })
+    res.status(201).json({ id: result.invitation.id, status: result.invitation.status, expiresAt: result.invitation.expires_at })
+  }),
+)
+
+teamEntriesRouter.post(
+  '/:id/pair-invitations/:invId/:answer',
+  handler(async (req, res) => {
+    const id = intParam(req, 'id')
+    const actor = me(req)
+    const answer = z.enum(['accept', 'decline', 'revoke']).parse(req.params.answer)
+    const invitationId = intParam(req, 'invId')
+    const result = await db.transaction().execute(async (trx) => {
+      const result = await answerPairInvitation(trx, id, invitationId, answer, actor)
+      const sender = result.changed && answer !== 'revoke'
+        ? await trx.selectFrom('players').select('user_id').where('id', '=', result.senderId).executeTakeFirst() : null
+      if (sender?.user_id) {
+        await notify({ userId: sender.user_id, type: 'team_invitation_answer', data: {
+          pairInvitationId: invitationId, slug: result.tournament.slug, tournamentTitle: result.tournament.title,
+          categoryName: result.tournament.category_name, status: result.status, entryStatus: result.entry?.status,
+        } }, trx)
+      }
+      return { ...result, recipient: sender?.user_id }
+    })
+    if (result.changed) pairChanged(id, result.tournament.parent_id)
+    if (result.recipient) bus.publish(`user:${result.recipient}`, 'pair.invitation_changed', { tournamentId: id })
+    res.json({ status: result.status, entry: result.entry ?? null })
+  }),
+)
+
+teamEntriesRouter.post(
+  '/:id/pair-entries/manual',
+  handler(async (req, res) => {
+    const { id, tournament, user } = await pairOrganizer(req)
+    const { roster, checkin } = parseBody(z.object({ roster: playerPairSchema, checkin: z.boolean().default(false) }), req)
+    const result = await db.transaction().execute(async (trx) => {
+      const entry = await registerManualPair(trx, id, roster, user.id)
+      if (checkin && entry.status === 'paid') {
+        await checkIn(trx, entry.entryId, user.id, tournament.club_id, 'manual')
+        return { ...entry, status: 'checked_in' }
+      }
+      return entry
+    })
+    pairChanged(id, tournament.parent_id)
+    res.status(201).json(result)
+  }),
+)
+
+teamEntriesRouter.post(
+  '/:id/pair-entries/swap-partners',
+  handler(async (req, res) => {
+    const { id, tournament, user } = await pairOrganizer(req)
+    const { pairs } = parseBody(z.object({ pairs: z.tuple([selectionSchema, selectionSchema]) }), req)
+    await db.transaction().execute((trx) => swapPairPartners(trx, id, pairs, user.id))
+    pairChanged(id, tournament.parent_id)
+    res.json({ ok: true })
+  }),
+)
+
 teamEntriesRouter.post(
   '/:id/team-entries',
   handler(async (req, res) => {
@@ -275,7 +398,8 @@ teamEntriesRouter.post(
       actor = { userId: user.id, playerId: user.playerId }
     } else actor = me(req)
     const result = await db.transaction().execute((trx) => registerTeam(trx, id, teamId, actor, { byClub }))
-    bus.publish(`tournament:${id}`, 'tournament.entries_changed', { tournamentId: id })
+    const t = await db.selectFrom('tournaments').select('parent_id').where('id', '=', id).executeTakeFirstOrThrow()
+    pairChanged(id, t.parent_id)
     res.status(201).json(result)
   }),
 )

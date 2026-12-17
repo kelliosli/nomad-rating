@@ -51,7 +51,7 @@ export function MatchesTab(p: {
         const statuses = [...new Set(d.matches.map((m) => m.status))]
         return (
           <section className="panel">
-            <div className="row" style={{ flexWrap: 'wrap' }}>
+            <div className="conduct-filters">
               <select value={stage} onChange={(e) => setStage(e.target.value)} aria-label={t.conduct.allStages}>
                 <option value="">{t.conduct.allStages}</option>
                 {d.stages.map((s) => (
@@ -88,7 +88,7 @@ export function MatchesTab(p: {
             </div>
             <p className="small muted">{t.conduct.shown(rows.length, d.matches.length)}</p>
             <div className="tablewrap">
-              <table className="table">
+              <table className="table conduct-matches">
                 <tbody>
                   {rows.map((m) => {
                     const ready = m.home && m.away

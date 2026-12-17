@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { t } from '../../i18n/index.ts'
 import { ask } from '../../ui/dialogs.tsx'
 import { PlayerSearch } from '../manage/ManageLayout.tsx'
+import { DraftPairPositions, PairOrganizer } from './PairOrganizer.tsx'
 import { TournamentFormatEditor } from './TournamentFormatEditor.tsx'
 import type { ConductEntry, ConductState, PreparationState } from './types.ts'
 
@@ -43,7 +44,7 @@ export function TournamentPreparation({
             <li key={label}>
               <button
                 type="button"
-                className={`button button--sm${step === index ? ' button--primary' : ''}`}
+                className="conduct-control"
                 aria-current={step === index ? 'step' : undefined}
                 disabled={index > latest || busy}
                 onClick={() => setSelectedStep(index)}
@@ -62,6 +63,7 @@ export function TournamentPreparation({
           busy={busy}
           canAddEntries={canManageFormat}
           run={submit}
+          reload={reload}
           onConfirmed={() => setSelectedStep(null)}
         />
       )}
@@ -96,6 +98,9 @@ export function TournamentPreparation({
       {step === 3 && version && (
         <>
           <h3>{t.conduct.readyToStart}</h3>
+          {data.tournament.type === 'doubles' && (
+            <DraftPairPositions id={data.tournament.id} draft={data.draft?.preparationVersion === version ? data.draft : null} busy={busy} run={submit} />
+          )}
           <dl className="tournament-preparation__summary">
             <div><dt>{t.conduct.attendance}</dt><dd>{t.conduct.presentCount(present.size)}</dd></div>
             <div><dt>{t.conduct.seeding}</dt><dd>{t.conduct.seedingSaved}</dd></div>
@@ -120,13 +125,14 @@ export function TournamentPreparation({
 }
 
 function Attendance({
-  data, preparation, busy, canAddEntries, run, onConfirmed,
+  data, preparation, busy, canAddEntries, run, reload, onConfirmed,
 }: {
   data: ConductState
   preparation: PreparationState
   busy: boolean
   canAddEntries: boolean
   run: Run
+  reload: () => void
   onConfirmed: () => void
 }) {
   const { tournament } = data
@@ -161,6 +167,11 @@ function Attendance({
             </button>
           )}
         </div>
+      )}
+      {canAddEntries && tournament.type === 'doubles' && (
+        <PairOrganizer id={tournament.id} reload={reload} attendance entries={visible.map((entry) => ({
+          ...entry, members: entry.members?.map((member) => ({ id: member.playerId, name: member.name })) ?? [],
+        }))} />
       )}
       {canAddEntries && tournament.type === 'singles' && (
         <div className="tournament-preparation__add">
@@ -201,9 +212,12 @@ function Attendance({
                           ))}
                         </div>
                       )}
-                      {data.busyElsewhere[entry.entryId] && (
-                        <span className="chip chip--warn">{t.conduct.busyElsewhere(data.busyElsewhere[entry.entryId]!)}</span>
-                      )}
+                      {data.busyElsewhere[entry.entryId]?.map((conflict) => {
+                        const names = entry.members?.filter((member) => conflict.playerIds.includes(member.playerId)).map((member) => member.name)
+                        return <span className="chip chip--warn" key={conflict.id}>
+                          {names?.length ? `${names.join(', ')} · ` : ''}{t.conduct.busyElsewhere(conflict.title)}
+                        </span>
+                      })}
                     </td>
                     <td><span className={marked ? 'chip chip--ok' : 'chip'}>
                       {marked ? t.conduct.checkedIn : absent.has(entry.entryId)

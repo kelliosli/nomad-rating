@@ -1,3 +1,4 @@
+import { sql } from 'kysely'
 // Rating routes: replay status, correction of finished matches (72 h for the club, then admin only),
 // «Счёт неверный» disputes, preliminary delta during a tournament, «Мой турнир».
 
@@ -272,7 +273,11 @@ ratingRouter.get(
     if (!user.playerId) throw forbidden('player.profile_required')
     const t = await db.selectFrom('tournaments').select(['id', 'slug', 'title', 'status', 'starts_at', 'hall_id']).where('slug', '=', req.params.slug as string).executeTakeFirst()
     if (!t) throw notFound('tournament.not_found')
-    const entry = await db.selectFrom('entries').select(['id', 'status', 'seed', 'final_place', 'final_place_to', 'rating_at_start']).where('tournament_id', '=', t.id).where('player_id', '=', user.playerId).executeTakeFirst()
+    const entry = await db.selectFrom('entries').select(['id', 'status', 'seed', 'final_place', 'final_place_to', 'rating_at_start'])
+      .where('tournament_id', '=', t.id)
+      .where((eb) => eb.or([eb('player_id', '=', user.playerId), sql<boolean>`${user.playerId} = any(roster)`]))
+      .orderBy(sql`case when status in ('cancelled_by_player', 'removed_by_club', 'expired') then 1 else 0 end`)
+      .orderBy('id', 'desc').executeTakeFirst()
     if (!entry) throw notFound('entry.not_found')
 
     const membership = await db

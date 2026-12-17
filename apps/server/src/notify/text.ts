@@ -276,6 +276,12 @@ function renderDefault(type: string, d: D, lang: Lang): Rendered {
     case 'match_call_cancelled':
       return out({ title: p.callCancelled.title, body: lines(p.callCancelled.body, title, d.matchNumber && p.matchNo(d.matchNumber)) }, myT)
     case 'registration_confirmed': {
+      if (d.pairName) {
+        const heading = d.entryStatus === 'waitlist'
+          ? { ru: 'Вашу пару добавили в лист ожидания', en: 'Your pair was added to the waitlist', kk: 'Жұбыңызды күту тізіміне қосты' }
+          : { ru: 'Вас записали в пару', en: 'You were registered in a pair', kk: 'Сізді жұпқа тіркеді' }
+        return out({ title: heading[lang], body: lines(title, d.pairName) }, tUrl + '?cat=main&view=public')
+      }
       const m = p.registered(d)
       return out({ title: m.title, body: lines(title, m.body) }, tUrl)
     }
@@ -314,11 +320,19 @@ function renderDefault(type: string, d: D, lang: Lang): Rendered {
     case 'booking_cancelled':
       return out({ title: p.bookingCancelled, body: lines(p.tableAt(d), d.reason) }, me)
     case 'team_invitation':
-      return out(p.teamInvitation(d), me)
+      if (d.pairInvitationId) {
+        const heading = { ru: 'Приглашение сыграть в паре', kk: 'Жұпта ойнауға шақыру', en: 'Doubles invitation' }[lang]
+        return out({ title: heading, body: lines(title, d.categoryName !== title && d.categoryName, d.sender) }, tUrl + '?cat=main&view=public&register=1')
+      }
+      return out(p.teamInvitation(d), me + '/teams')
     case 'team_request':
       return out(p.teamRequest(d), me)
     case 'team_invitation_answer':
-      return out(p.teamAnswer(d), me)
+      if (d.pairInvitationId) {
+        const message = p.teamAnswer({ ...d, title })
+        return out({ ...message, body: lines(message.body, d.categoryName !== title && d.categoryName) }, tUrl + '?cat=main&view=public&register=1')
+      }
+      return out(p.teamAnswer(d), me + '/teams')
     case 'team_captain':
       return out(p.teamCaptain(d), me)
     case 'team_roster_short':

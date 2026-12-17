@@ -12,7 +12,7 @@ import { audit } from '../audit.ts'
 import { requireClubRight, requireUser } from '../auth/access.ts'
 import { conflict, forbidden, handler, HttpError, notFound } from '../http/errors.ts'
 import { notify } from '../notify/index.ts'
-import { busyTournament, organiserUserIds } from '../tournaments/busy.ts'
+import { busyTournaments, organiserUserIds } from '../tournaments/busy.ts'
 import { playerName } from './players.ts'
 import { intParam, parseBody } from '../http/validate.ts'
 import { bus } from '../realtime/bus.ts'
@@ -40,11 +40,12 @@ export type CheckinResult = { status: 'checked_in' | 'partial'; present: number;
  * Checks in an entry. For pairs/teams (R-26) `playerId` marks one member; the entry is checked in once
  * the minimum roster is present (pair: both, team: teams.min_size). Without `playerId` the whole roster is marked.
  */
-async function checkIn(trx: Transaction<Database>, entryId: number, actorUserId: number, clubId: number, method: 'qr' | 'manual', playerId?: number): Promise<CheckinResult> {
+export async function checkIn(trx: Transaction<Database>, entryId: number, actorUserId: number, clubId: number, method: 'qr' | 'manual', playerId?: number): Promise<CheckinResult> {
   const e = await trx.selectFrom('entries').select(['id', 'tournament_id', 'player_id', 'status', 'team_id', 'roster', 'checked_in_players']).where('id', '=', entryId).forUpdate().executeTakeFirstOrThrow()
-  if (e.status !== 'checked_in') {
-    const busy = await busyTournament(trx, e.tournament_id, playerId != null ? [playerId] : e.roster?.length ? e.roster : [e.player_id])
-    if (busy) throw conflict('checkin.busy_elsewhere', { tournament: busy.title })
+  // Staff can record attendance even while the player is competing elsewhere.
+  if (method === 'qr' && e.status !== 'checked_in') {
+    const conflicts = await busyTournaments(trx, e.tournament_id, playerId != null ? [playerId] : e.roster?.length ? e.roster : [e.player_id])
+    if (conflicts.length) throw conflict('checkin.busy_elsewhere', { tournament: conflicts[0]!.title, conflicts })
   }
   let present = 1
   let needed = 1

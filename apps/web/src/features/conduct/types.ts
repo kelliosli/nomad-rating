@@ -1,4 +1,4 @@
-import type { StageView } from '../../api/types.ts'
+import type { DraftView, StageView } from '../../api/types.ts'
 import type { Format, FormatTournament } from './TournamentFormatEditor.tsx'
 
 export type Side = { entryId: number; playerId: number; name: string; rating: number | null }
@@ -20,6 +20,7 @@ export type ConductMatch = {
   tableId: number | null
   table: number | null
   calledAt: string | null
+  startedAt?: string | null
   callCount: number
   callResponses: Partial<Record<'home' | 'away', CallResponse>>
   setsHome: number | null
@@ -75,7 +76,8 @@ export type ConductState = {
   format: Format
   hallTables: { id: number; number: number }[]
   preparation: PreparationState | null
-  busyElsewhere: Record<number, string>
+  draft: DraftView | null
+  busyElsewhere: Record<number, { id: number; title: string; playerIds: number[] }[]>
   stages: StageView[]
   canCorrect: boolean
   tables: { id: number; number: number; match: ConductMatch | null }[]

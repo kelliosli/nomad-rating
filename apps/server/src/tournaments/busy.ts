@@ -39,22 +39,27 @@ export async function siblingActivity(executor: Executor, t: Pick<Tournament, 'i
 export const entryPlayers = (e: { player_id: number; roster: number[] | null }) => (e.roster?.length ? e.roster : [e.player_id])
 
 /** Another running tournament where one of `playerIds` is checked in or playing (categories of the same day do not count). */
-export async function busyTournament(executor: Executor, tournamentId: number, playerIds: number[]) {
-  if (!playerIds.length) return null
+export async function busyTournaments(executor: Executor, tournamentId: number, playerIds: number[]) {
+  if (!playerIds.length) return []
   const ids = sql.join(playerIds.map((id) => sql`${id}`))
   const t = await executor.selectFrom('tournaments').select(['id', 'parent_id']).where('id', '=', tournamentId).executeTakeFirstOrThrow()
   const sameDay = await eventTournamentIds(executor, t)
-  return (
-    (await executor
-      .selectFrom('entries as e')
-      .innerJoin('tournaments as t', 't.id', 'e.tournament_id')
-      .select(['t.id', 't.title', 't.slug'])
-      .where('t.status', '=', 'running')
-      .where('t.id', 'not in', sameDay)
-      .where('e.status', 'in', ['checked_in', 'playing'])
-      .where((eb) => eb.or([eb('e.player_id', 'in', playerIds), sql<boolean>`e.roster && ARRAY[${ids}]::int[]`]))
-      .executeTakeFirst()) ?? null
-  )
+  const rows = await executor.selectFrom('entries as e')
+    .innerJoin('tournaments as t', 't.id', 'e.tournament_id')
+    .select(['t.id', 't.title', 't.slug', 'e.player_id', 'e.roster'])
+    .where('t.status', '=', 'running')
+    .where('t.id', 'not in', sameDay)
+    .where('e.status', 'in', ['checked_in', 'playing'])
+    .where((eb) => eb.or([eb('e.player_id', 'in', playerIds), sql<boolean>`e.roster && ARRAY[${ids}]::int[]`]))
+    .execute()
+  const tournaments = new Map<number, { id: number; title: string; slug: string; playerIds: number[] }>()
+  for (const row of rows) {
+    const tournament = tournaments.get(row.id) ?? { id: row.id, title: row.title, slug: row.slug, playerIds: [] }
+    const players = new Set([row.player_id, ...entryPlayers(row)])
+    tournament.playerIds = playerIds.filter((id) => tournament.playerIds.includes(id) || players.has(id))
+    tournaments.set(row.id, tournament)
+  }
+  return [...tournaments.values()]
 }
 
 /** Users who organise a tournament: club organisers and its creator. */
@@ -63,18 +68,18 @@ export async function organiserUserIds(t: Pick<Tournament, 'club_id' | 'created_
   return [...new Set([...rows.map((r) => r.user_id), ...(t.created_by ? [t.created_by] : [])])]
 }
 
-/** Entries of a tournament whose player is busy in another running one: entry id → that tournament's title. */
-export async function busyElsewhere(tournamentId: number): Promise<Record<number, string>> {
+/** Entries of a tournament whose player is busy in another running one: entry id → conflicts involving that entry's players. */
+export async function busyElsewhere(tournamentId: number): Promise<Record<number, Awaited<ReturnType<typeof busyTournaments>>>> {
   const entries = await db
     .selectFrom('entries')
     .select(['id', 'player_id', 'roster'])
     .where('tournament_id', '=', tournamentId)
     .where('status', 'in', ['paid', 'checked_in', 'awaiting_payment'])
     .execute()
-  const out: Record<number, string> = {}
+  const out: Record<number, Awaited<ReturnType<typeof busyTournaments>>> = {}
   for (const e of entries) {
-    const busy = await busyTournament(db, tournamentId, e.roster?.length ? e.roster : [e.player_id])
-    if (busy) out[e.id] = busy.title
+    const busy = await busyTournaments(db, tournamentId, entryPlayers(e))
+    if (busy.length) out[e.id] = busy
   }
   return out
 }

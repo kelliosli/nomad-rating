@@ -165,6 +165,7 @@ const router = createBrowserRouter([
           {
             path: 'tournaments/:id/conduct',
             element: <ConductPage />,
+            handle: 'fullscreen',
           },
           {
             path: 'tournaments/:id/qr',

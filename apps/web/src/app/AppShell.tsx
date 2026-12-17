@@ -11,11 +11,13 @@ import { UserMenu } from './UserMenu.tsx'
 import { NotificationBell } from '../features/notifications/Bell.tsx'
 import { CallPopup } from '../features/conduct/CallPopup.tsx'
 import { DialogHost } from '../ui/dialogs.tsx'
+import { useFullscreenLayout } from './layout.ts'
 import '../styles/app.css'
 
 export function AppShell() {
   const { me } = useSession()
   const { pathname } = useLocation()
+  const fullscreen = useFullscreenLayout()
   const [menu, setMenu] = useState(false)
   const [theme, setTheme] = useState(readTheme)
 
@@ -42,59 +44,64 @@ export function AppShell() {
   )
 
   return (
-    <div className="app">
+    <div className={fullscreen ? 'app app--fullscreen' : 'app'}>
       <CallPopup />
-      <DialogHost />
-      <header className="topbar">
-        <div className="topbar__in">
-          <Link className="logo" to="/" aria-label="Nomad">
-            <img src="/logo-horizontal.webp" alt="" width="190" height="38" />
-          </Link>
-          <nav className="mainnav" aria-label={t.common.sections}>
-            {links}
-          </nav>
-          <div className="topbar__right">
-            <button
-              type="button"
-              className="iconbtn topbar__burger"
-              aria-expanded={menu}
-              aria-label={menu ? t.common.close : t.menu.menu}
-              onClick={() => setMenu((v) => !v)}
-            >
-              <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-                <path
-                  d={menu ? 'M3.5 3.5 12.5 12.5M12.5 3.5 3.5 12.5' : 'M2.5 4.5h11M2.5 8h11M2.5 11.5h11'}
-                  stroke="currentColor"
-                  strokeWidth="1.6"
-                  strokeLinecap="round"
-                />
-              </svg>
-            </button>
-            <NotificationBell />
-            <LangSelect />
-            {me.user ? (
-              <UserMenu theme={theme} onThemeChange={changeTheme} />
-            ) : (
-              <Link className="button button--sm button--primary" to="/login">
-                {t.nav.login}
-              </Link>
-            )}
+      {!fullscreen && <DialogHost />}
+      {!fullscreen && (
+        <header className="topbar">
+          <div className="topbar__in">
+            <Link className="logo" to="/" aria-label="Nomad">
+              <img src="/logo-horizontal.webp" alt="" width="190" height="38" />
+            </Link>
+            <nav className="mainnav" aria-label={t.common.sections}>
+              {links}
+            </nav>
+            <div className="topbar__right">
+              <button
+                type="button"
+                className="iconbtn topbar__burger"
+                aria-expanded={menu}
+                aria-label={menu ? t.common.close : t.menu.menu}
+                onClick={() => setMenu((v) => !v)}
+              >
+                <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+                  <path
+                    d={menu ? 'M3.5 3.5 12.5 12.5M12.5 3.5 3.5 12.5' : 'M2.5 4.5h11M2.5 8h11M2.5 11.5h11'}
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                  />
+                </svg>
+              </button>
+              <NotificationBell />
+              <LangSelect />
+              {me.user ? (
+                <UserMenu theme={theme} onThemeChange={changeTheme} />
+              ) : (
+                <Link className="button button--sm button--primary" to="/login">
+                  {t.nav.login}
+                </Link>
+              )}
+            </div>
           </div>
-        </div>
-        {menu && (
-          <nav className="topbar__drawer" aria-label={t.common.sections}>
-            {links}
-          </nav>
-        )}
-      </header>
+          {menu && (
+            <nav className="topbar__drawer" aria-label={t.common.sections}>
+              {links}
+            </nav>
+          )}
+        </header>
+      )}
       <Outlet key={me.user?.id ?? 0} />
-      <footer className="foot">
-        <span>© 2026 Nomad</span>
-        <div className="foot__controls">
-          <ThemeToggle theme={theme} onChange={changeTheme} />
-          <LangLinks />
-        </div>
-      </footer>
+      {fullscreen && <DialogHost />}
+      {!fullscreen && (
+        <footer className="foot">
+          <span>© 2026 Nomad</span>
+          <div className="foot__controls">
+            <ThemeToggle theme={theme} onChange={changeTheme} />
+            <LangLinks />
+          </div>
+        </footer>
+      )}
     </div>
   )
 }
