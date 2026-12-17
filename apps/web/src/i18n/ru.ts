@@ -207,8 +207,9 @@ export const ru = {
     forPlaces: (a: number, b: number) => (a === b ? `За ${a} место` : `За ${a}–${b} места`),
   },
   r: {
+    filters: 'Фильтры',
     ageFrom: 'Возраст от',
-    ageTo: 'до',
+    ageTo: 'Возраст до',
     title: 'Рейтинг-лист',
     lead: 'Единый рейтинг Эло по Казахстану',
     gender: 'Пол',

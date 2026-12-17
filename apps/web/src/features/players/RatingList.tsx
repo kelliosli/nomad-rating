@@ -5,7 +5,7 @@ import { api } from '../../api/client.ts'
 import type { RatingRow } from '../../api/types.ts'
 import { useSession } from '../../app/auth.tsx'
 import { t } from '../../i18n/index.ts'
-import { Async, Delta, Seg } from '../../ui/kit.tsx'
+import { Async, Seg } from '../../ui/kit.tsx'
 import { RecalcBanner } from '../rating/widgets.tsx'
 
 const PAGE_SIZE = 25
@@ -18,20 +18,21 @@ export function RatingList() {
   const city = params.get('city') ?? ''
   const genderParam = params.get('gender')
   const gender = genderParam === 'm' || genderParam === 'f' ? genderParam : ''
-  const kind = params.get('kind') === 'doubles' ? 'doubles' : 'singles'
   const ageMin = params.get('ageMin') ?? ''
   const ageMax = params.get('ageMax') ?? ''
   const inactive = params.get('inactive') === 'true'
   const term = params.get('q') ?? ''
+  const [filtersOpen, setFiltersOpen] = useState(false)
   const [search, setSearch] = useState({ term, value: term })
   if (search.term !== term) {
     setSearch({ term, value: search.value.trim() === term ? search.value : term })
   }
 
   useEffect(() => {
-    if (!params.has('page')) return
+    if (!params.has('page') && !params.has('kind')) return
     const next = new URLSearchParams(params)
     next.delete('page')
+    next.delete('kind')
     setParams(next, { replace: true })
   }, [params, setParams])
 
@@ -50,11 +51,12 @@ export function RatingList() {
   }, [search.value, setParams, term])
 
   const query = new URLSearchParams()
-  if (kind === 'doubles') query.set('kind', kind)
   if (city) query.set('city', city)
   if (gender) query.set('gender', gender)
-  if (term) query.set('q', term)
-  if (inactive) query.set('inactive', 'true')
+  if (term) {
+    query.set('q', term)
+    query.set('scope', 'all')
+  } else if (inactive) query.set('inactive', 'true')
   if (/^\d+$/.test(ageMin)) query.set('ageMin', ageMin)
   if (/^\d+$/.test(ageMax)) query.set('ageMax', ageMax)
   const filterQuery = query.toString()
@@ -81,7 +83,7 @@ export function RatingList() {
               </option>
             ))}
           </select>
-          <Seg label={t.doubles.kind} value={kind} onChange={(value) => setFilter('kind', value === 'doubles' ? value : '')} options={[['singles', t.doubles.singles], ['doubles', t.doubles.doubles]]} />
+          <input type="search" maxLength={100} placeholder={t.r.searchName} aria-label={t.r.searchName} value={search.value} onChange={(e) => setSearch({ term, value: e.target.value })} />
           <Seg
             label={t.r.gender}
             value={gender}
@@ -92,17 +94,31 @@ export function RatingList() {
               ['f', t.r.women],
             ]}
           />
+          <button
+            type="button"
+            className="button"
+            aria-expanded={filtersOpen}
+            aria-controls="rating-filters"
+            onClick={() => setFiltersOpen((open) => !open)}
+          >
+            {t.r.filters}
+          </button>
+        </div>
+        <div id="rating-filters" className="filters rating-filters" hidden={!filtersOpen}>
           <label className="check">
             {t.r.ageFrom}
             <input type="number" min={5} max={99} inputMode="numeric" style={{ width: 64 }} value={ageMin} onChange={(e) => setFilter('ageMin', e.target.value)} />
+          </label>
+          <label className="check">
             {t.r.ageTo}
             <input type="number" min={5} max={99} inputMode="numeric" style={{ width: 64 }} value={ageMax} onChange={(e) => setFilter('ageMax', e.target.value)} />
           </label>
-          <input type="search" maxLength={100} placeholder={t.r.searchName} aria-label={t.r.searchName} value={search.value} onChange={(e) => setSearch({ term, value: e.target.value })} />
-          <label className="check">
-            <input type="checkbox" checked={inactive} onChange={(e) => setFilter('inactive', e.target.checked ? 'true' : '')} />
-            {t.r.showInactive}
-          </label>
+          {!term && (
+            <label className="check">
+              <input type="checkbox" checked={inactive} onChange={(e) => setFilter('inactive', e.target.checked ? 'true' : '')} />
+              {t.r.showInactive}
+            </label>
+          )}
         </div>
       </header>
       <RecalcBanner />
@@ -183,11 +199,9 @@ function RatingResults({ filterQuery, playerId }: { filterQuery: string; playerI
                   <tr>
                     <th>#</th>
                     <th>{t.t.player}</th>
+                    <th>{t.a.birthYear}</th>
                     <th>{t.common.city}</th>
                     <th className="num">{t.t.rating}</th>
-                    <th className="num">{t.r.d30}</th>
-                    <th className="num">{t.r.matches}</th>
-                    <th className="num">{t.r.wins}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -195,21 +209,13 @@ function RatingResults({ filterQuery, playerId }: { filterQuery: string; playerI
                     <tr key={p.id} className={p.id === playerId ? 'is-me' : ''}>
                       <td className="rank">{p.rank ?? '—'}</td>
                       <td>
-                        <span className="withava">
-                          <span>
-                            <Link to={`/players/${p.id}`}>{p.name}</Link> <span className="muted small">{p.birthYear}</span>
-                          </span>
-                        </span>
+                        <Link to={`/players/${p.id}`}>{p.name}</Link>
                       </td>
-                      <td className="muted">{p.city}</td>
+                      <td className="muted">{p.birthYear ?? '—'}</td>
+                      <td className="muted">{p.city ?? '—'}</td>
                       <td className="num">
                         <b>{p.rating ?? '—'}</b>
                       </td>
-                      <td className="num">
-                        <Delta value={p.change30d} />
-                      </td>
-                      <td className="num">{p.matches}</td>
-                      <td className="num">{p.winRate == null ? '—' : `${p.winRate}%`}</td>
                     </tr>
                   ))}
                 </tbody>
