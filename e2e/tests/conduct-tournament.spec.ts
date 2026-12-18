@@ -42,7 +42,7 @@ test('a small round-robin tournament is run from the conduct screen and rated', 
       startsAt, template: 'round_robin',
     },
   }), 201)
-  const list = (await json<{ items: { id: number }[] }>(await organizer.get('/api/players?limit=30'))).items.slice(10, 14)
+  const list = (await json<{ items: { id: number }[] }>(await organizer.get('/api/players?limit=30&rttf=false'))).items.slice(10, 14)
   for (const [index, p] of list.entries()) {
     await json(await organizer.post(`/api/tournaments/${t.id}/entries/manual`, {
       data: { playerId: p.id, checkin: index < 3 },

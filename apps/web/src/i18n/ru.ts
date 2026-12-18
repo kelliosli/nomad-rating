@@ -217,6 +217,7 @@ export const ru = {
     matches: 'Матчи',
     wins: 'Победы',
     showInactive: 'Показывать неактивных',
+    rttfHint: 'Рейтинг перенесён из RTTF — игрок ещё не привязал профиль на Nomad',
     empty: 'Никого не найдено.',
     total: (n: number) => `Игроков: ${n}`,
     loaded: (count: number, total: number) => `Загружено игроков: ${count} из ${total}`,

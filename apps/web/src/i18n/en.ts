@@ -219,6 +219,7 @@ export const en: Messages = {
     matches: 'Matches',
     wins: 'Wins',
     showInactive: 'Show inactive',
+    rttfHint: 'Rating transferred from RTTF — the player has not linked a Nomad profile yet',
     empty: 'No one found.',
     total: (n: number) => `Players: ${n}`,
     loaded: (count: number, total: number) => `${count} of ${total} players loaded`,

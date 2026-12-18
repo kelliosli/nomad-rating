@@ -11,7 +11,7 @@ const profileRating = async (api: APIRequestContext, id: number, kind: string) =
 test.describe('ratings', () => {
   test('profile rating equals the last snapshot of its history', async ({ playwright }) => {
     const api = await guestApi(playwright)
-    const list = (await json<{ items: { id: number }[] }>(await api.get('/api/players?limit=40'))).items
+    const list = (await json<{ items: { id: number }[] }>(await api.get('/api/players?limit=40&rttf=false'))).items
     expect(list.length).toBeGreaterThan(10)
     let checked = 0
     for (const { id } of list) {
@@ -25,7 +25,7 @@ test.describe('ratings', () => {
 
   test('profile page shows the seeded rating', async ({ page, playwright }) => {
     const api = await guestApi(playwright)
-    const [{ id }] = (await json<{ items: { id: number }[] }>(await api.get('/api/players?limit=1'))).items
+    const [{ id }] = (await json<{ items: { id: number }[] }>(await api.get('/api/players?limit=1&rttf=false'))).items
     const rating = (await history(api, id, 'singles')).at(-1)!.rating
     await page.goto(`/players/${id}`)
     await expect(page.getByRole('main')).toContainText(String(rating))

@@ -32,7 +32,7 @@ export type HomeTournament = {
 export type Home = {
   upcoming: HomeTournament[]
   live: HomeTournament[]
-  topPlayers: { rank: number; id: number; name: string; photoUrl: string | null; city: string | null; rating: number }[]
+  topPlayers: { rank: number; id: number | null; name: string; photoUrl: string | null; city: string | null; rating: number }[]
   clubsWithBooking: { id: number; slug: string; name: string; logo_url: string | null; city: string }[]
 }
 
@@ -233,18 +233,21 @@ export type TournamentDetail = {
 }
 
 export type RatingRow = {
-  rank: number | null
-  id: number
+  rank: number
+  id: number | null
+  rttf: { profileId: number; url: string | null } | null
   name: string
   photoUrl?: string | null
-  gender: 'm' | 'f'
-  birthYear: number
+  gender: 'm' | 'f' | null
+  birthYear: number | null
   city: string | null
-  rating: number | null
+  rating: number
   change30d: number | null
-  matches: number
+  matches: number | null
   winRate: number | null
 }
+
+export type PlayerRow = RatingRow & { id: number }
 
 export const RATING_PARAMS = ['divisor', 'kBase', 'youthBonus', 'youthAge', 'juniorBonus', 'juniorAge', 'noviceBonus', 'noviceMatches', 'returnBonus', 'returnMatches', 'breakDays', 'floor', 'rttfA', 'rttfB', 'minParticipants', 'correctionHours', 'inactiveDays'] as const
 export type RatingParams = Record<(typeof RATING_PARAMS)[number], number>

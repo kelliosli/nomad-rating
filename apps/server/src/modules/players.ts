@@ -6,6 +6,7 @@ import { sql } from 'kysely'
 import { z } from 'zod'
 import { searchWords } from '@nomad/shared'
 import { db } from '../db/index.ts'
+import { listedRatings, rttfProfileUrl } from '../rating/list.ts'
 import { entrantsAt, ratingParams } from '../rating/service.ts'
 import { handler, notFound } from '../http/errors.ts'
 import { intParam, pageQuery, parseQuery } from '../http/validate.ts'
@@ -20,70 +21,67 @@ const listQuery = z.object({
   ageMax: z.coerce.number().int().optional(),
   q: z.string().trim().max(100).optional(),
   inactive: z.enum(['true', 'false']).default('false'),
+  rttf: z.enum(['true', 'false']).default('true'),
   ...pageQuery,
 })
 
-export const playerName = (p: { first_name: string; last_name: string }) => `${p.last_name} ${p.first_name}`
+export const playerName = (p: { first_name: string; last_name: string }) => `${p.last_name} ${p.first_name}`.trim()
 
-/** Rating list (spec 6.5): players with a rated match or an RTTF rating; filters by city, gender, age and name. */
+/** Rating list: every player with a rating plus unclaimed RTTF profiles; filters by city, gender, age and name. */
 playersRouter.get(
   '/',
   handler(async (req, res) => {
     const q = parseQuery(listQuery, req)
-    const year = new Date().getFullYear()
-    const monthAgo = new Date(Date.now() - 30 * 86400000)
-    let base = db
-      .selectFrom('player_ratings as r')
-      .innerJoin('players as p', 'p.id', 'r.player_id')
-      .leftJoin('cities as c', 'c.id', 'p.city_id')
-      .where('r.kind', '=', q.kind)
-      .where('r.rating', 'is not', null)
-      .where((eb) => eb.or([eb('r.rated_matches', '>', 0), eb('r.source', '=', 'rttf')]))
-    if (q.city) base = base.where('c.slug', '=', q.city)
-    if (q.gender) base = base.where('p.gender', '=', q.gender)
-    if (q.ageMin != null) base = base.where('p.birth_year', '<=', year - q.ageMin)
-    if (q.ageMax != null) base = base.where('p.birth_year', '>=', year - q.ageMax)
-    const { inactiveDays } = await ratingParams(db)
-    if (q.inactive !== 'true') base = base.where((eb) => eb.or([eb('r.last_rated_at', '>', new Date(Date.now() - inactiveDays * 86400000)), eb('r.last_rated_at', 'is', null)]))
-    const ranked = base.select([
-      'p.id',
-      'p.first_name',
-      'p.last_name',
-      'p.gender',
-      'p.birth_year',
-      'p.photo_url',
-      'c.name_ru as city',
-      'c.slug as city_slug',
-      'r.rating',
-      'r.matches',
-      'r.wins',
-      'p.search_name',
-      sql<number>`rank() over (order by r.rating desc nulls last)`.as('rank'),
-      sql<number | null>`(select s.rating_after from rating_snapshots s where s.player_id = p.id and s.kind = r.kind and s.at <= ${monthAgo} order by s.at desc limit 1)`.as(
-        'rating_30d_ago',
-      ),
-    ])
+    const params = await ratingParams(db)
+    const union = listedRatings(params, {
+      kind: q.kind,
+      city: q.city,
+      gender: q.gender,
+      ageMin: q.ageMin,
+      ageMax: q.ageMax,
+      activeSince: q.inactive === 'true' ? undefined : new Date(Date.now() - params.inactiveDays * 86400000),
+    })
+    const ranked = db.selectFrom(union.as('u')).selectAll().select(sql<number>`rank() over (order by u.rating desc)`.as('rank'))
     let outer = db.selectFrom(ranked.as('x')).selectAll()
+    if (q.rttf === 'false') outer = outer.where('x.player_id', 'is not', null)
     for (const word of searchWords(q.q ?? '')) outer = outer.where('x.search_name', 'like', `%${word}%`)
     const [rows, total] = await Promise.all([
-      outer.orderBy('x.rank').orderBy('x.last_name').orderBy('x.id').limit(q.limit).offset(q.offset).execute(),
+      outer.orderBy('x.rank').orderBy('x.last_name').orderBy('x.key').limit(q.limit).offset(q.offset).execute(),
       outer.clearSelect().select((eb) => eb.fn.countAll<number>().as('n')).executeTakeFirstOrThrow(),
     ])
+    const ids = rows.flatMap((r) => (r.player_id == null ? [] : [r.player_id]))
+    const monthAgo = await (ids.length
+      ? db
+          .selectFrom('rating_snapshots')
+          .distinctOn('player_id')
+          .select(['player_id', 'rating_after'])
+          .where('player_id', 'in', ids)
+          .where('kind', '=', q.kind)
+          .where('at', '<=', new Date(Date.now() - 30 * 86400000))
+          .orderBy('player_id')
+          .orderBy('at', 'desc')
+          .execute()
+      : [])
+    const before = new Map(monthAgo.map((s) => [s.player_id, s.rating_after]))
     res.json({
       total: Number(total.n),
-      items: rows.map((r) => ({
-        rank: r.rating == null ? null : Number(r.rank),
-        id: r.id,
-        name: playerName(r),
-        gender: r.gender,
-        birthYear: r.birth_year,
-        photoUrl: r.photo_url,
-        city: r.city,
-        rating: r.rating,
-        change30d: r.rating_30d_ago == null ? null : (r.rating ?? 0) - r.rating_30d_ago,
-        matches: r.matches,
-        winRate: r.matches ? Math.round((r.wins / r.matches) * 100) : null,
-      })),
+      items: rows.map((r) => {
+        const old = r.player_id == null ? undefined : before.get(r.player_id)
+        return {
+          rank: Number(r.rank),
+          id: r.player_id,
+          rttf: r.rttf_profile_id == null ? null : { profileId: r.rttf_profile_id, url: rttfProfileUrl(r.rttf_id) },
+          name: playerName(r),
+          gender: r.gender,
+          birthYear: r.birth_year,
+          photoUrl: r.photo_url,
+          city: r.city,
+          rating: r.rating,
+          change30d: old == null ? null : r.rating - old,
+          matches: r.matches,
+          winRate: r.matches ? Math.round(((r.wins ?? 0) / r.matches) * 100) : null,
+        }
+      }),
     })
   }),
 )
@@ -117,23 +115,19 @@ playersRouter.get(
     if (!p) throw notFound('player.not_found')
     const ratings = await db.selectFrom('player_ratings').selectAll().where('player_id', '=', id).execute()
     const own = req.user?.playerId === id
-    const params = own ? await ratingParams(db) : null
+    const params = await ratingParams(db)
     const ratingView = await Promise.all(
       ratings.map(async (r) => {
         let placeOverall: number | null = null
         let placeCity: number | null = null
-        const listed = r.rating != null && (r.rated_matches > 0 || r.source === 'rttf')
-        if (listed) {
+        if (r.rating != null) {
           const better = await db
-            .selectFrom('player_ratings as x')
-            .innerJoin('players as y', 'y.id', 'x.player_id')
+            .selectFrom(listedRatings(params, { kind: r.kind }).as('x'))
             .select([
               sql<number>`count(*)`.as('overall'),
-              sql<number>`count(*) filter (where y.city_id = ${p.city_id})`.as('city'),
+              sql<number>`count(*) filter (where x.city_id = ${p.city_id})`.as('city'),
             ])
-            .where('x.kind', '=', r.kind)
-            .where('x.rating', '>', r.rating!)
-            .where((eb) => eb.or([eb('x.rated_matches', '>', 0), eb('x.source', '=', 'rttf')]))
+            .where('x.rating', '>', r.rating)
             .executeTakeFirstOrThrow()
           placeOverall = Number(better.overall) + 1
           placeCity = Number(better.city) + 1
@@ -152,7 +146,7 @@ playersRouter.get(
           winRate: r.matches ? Math.round((r.wins / r.matches) * 100) : null,
           placeOverall,
           placeCity,
-          myK: k && params ? { k: k.k, parts: k.parts, officialMatches: r.rated_matches, noviceMatches: params.noviceMatches, returnLeft: r.return_left } : null,
+          myK: k ? { k: k.k, parts: k.parts, officialMatches: r.rated_matches, noviceMatches: params.noviceMatches, returnLeft: r.return_left } : null,
         }
       }),
     )

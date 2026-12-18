@@ -219,6 +219,7 @@ export const kk: Messages = {
     matches: 'Матчтар',
     wins: 'Жеңістер',
     showInactive: 'Белсенді еместерді көрсету',
+    rttfHint: 'Рейтинг RTTF-тан ауыстырылды — ойыншы Nomad-та профилін әлі байланыстырмаған',
     empty: 'Ешкім табылмады.',
     total: (n: number) => `Ойыншылар: ${n}`,
     loaded: (count: number, total: number) => `${total} ойыншының ${count}-і жүктелді`,
