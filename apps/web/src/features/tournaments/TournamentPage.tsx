@@ -6,7 +6,7 @@ import type { TournamentDetail } from '../../api/types.ts'
 import { useSession } from '../../app/auth.tsx'
 import { useApi, useRoom } from '../../app/hooks.ts'
 import { errorText, t } from '../../i18n/index.ts'
-import { formatDateTime, formatDuration, formatTenge, formatTime, restrictionLabel } from '../../i18n/format.ts'
+import { formatDateTime, formatTenge, formatTime, restrictionLabel } from '../../i18n/format.ts'
 import { Async, Delta, Modal, StatusChip } from '../../ui/kit.tsx'
 import { StageBlock } from './Structure.tsx'
 import { RegistrationQr, ShareBox } from './ShareBox.tsx'
@@ -153,6 +153,8 @@ export function TournamentPage() {
           if (d.categories.length > 1 && !d.parentId && !asCategory) return <EventView d={d} reload={state.reload} admin={admin} />
           const ofEvent = d.event && d.categories.length > 1 ? d.event : null
           const finished = d.status === 'finished' || d.status === 'finished_early'
+          const showShare = tab === 'about'
+          const showRegistration = !admin && !finished && d.status !== 'running'
           const limits = restrictionLabel(d.restrictions)
           const active = d.participants.filter((p) => p.status !== 'waitlist' && p.status !== 'invited')
           const waiting = d.participants.filter((p) => p.status === 'waitlist' || p.status === 'invited')
@@ -358,35 +360,20 @@ export function TournamentPage() {
                   ) : null}
                 </div>
 
-                <div className="stack noprint">
-                  {!admin && !finished && d.status !== 'running' && <Register key={d.id} d={d} reload={state.reload} />}
-                  <ShareBox slug={d.slug} url={shareUrl} text={d.title} live={d.status === 'running' || finished} />
-                  {admin && <RegistrationQr url={shareUrl} />}
-                  <section className="panel">
-                    <h2>{t.t.scheme}</h2>
-                    <div className="stack">
-                      {d.estimate.stages.map((s, i) => (
-                        <div className="row row--between" key={s.id}>
-                          <span>
-                            {i + 1}. {s.name}
-                            {s.groups
-                              ? ` · ${s.groups.length} × ${Math.max(...s.groups)}`
-                              : s.bracketSize
-                                ? ` · ${s.bracketSize}`
-                                : ''}
-                          </span>
-                          <span className="chip">
-                            {s.matches} {t.t.matches}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                    <p className="small muted">
-                      {d.estimate.totalMatches} {t.t.matches} · {t.t.duration} {formatDuration(d.estimate.minutes)} ·{' '}
-                      {t.misc.winsTo(d.format.match.winsNeeded)}
-                    </p>
-                  </section>
-                </div>
+                {(showShare || showRegistration || admin) && (
+                  <div className="stack noprint">
+                    {showRegistration && <Register key={d.id} d={d} reload={state.reload} />}
+                    {showShare && (
+                      <ShareBox
+                        url={shareUrl}
+                        text={d.title}
+                        broadcast={admin && (d.status === 'running' || finished) ? `/t/${d.slug}/live` : undefined}
+                        compact
+                      />
+                    )}
+                    {admin && <RegistrationQr url={shareUrl} />}
+                  </div>
+                )}
               </div>
             </>
           )

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { DragEvent } from 'react'
+import { useSearchParams } from 'react-router'
 import { utcToZoned, zonedToUtc } from '@nomad/shared'
 import { api } from '../../api/client.ts'
 import type { Desk, DeskBooking, PlayerSearchItem } from '../../api/types.ts'
@@ -293,7 +294,13 @@ function BookingCard({ b, tableNumber, onClose, onDone }: { b: DeskBooking; tabl
 export function BookingDesk() {
   const { club } = useClub()
   const hallId = club.halls[0]?.id
-  const [date, setDate] = useState(localDate())
+  const [searchParams, setSearchParams] = useSearchParams()
+  const requestedDate = searchParams.get('date') ?? ''
+  const parsedDate = new Date(`${requestedDate}T12:00:00Z`)
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(requestedDate) && Number.isFinite(parsedDate.getTime()) &&
+    parsedDate.toISOString().slice(0, 10) === requestedDate ? requestedDate : localDate()
+  const adding = searchParams.get('add') === '1'
+  const setDate = (next: string) => setSearchParams(adding ? { date: next, add: '1' } : { date: next }, { replace: true })
   const [cell, setCell] = useState<{ tableId: number; number: number; start: number } | null>(null)
   const [openId, setOpenId] = useState<number | null>(null)
   const [mode, setMode] = useState<'day' | 'week'>('day')
@@ -330,8 +337,7 @@ export function BookingDesk() {
   return (
     <section className="panel">
       <div className="panel__head">
-        <h2>{t.m.desk}</h2>
-        <div className="row">
+        <div className="row club-bookings__toolbar">
           <Seg
             label={t.m.desk}
             value={mode}
@@ -341,18 +347,21 @@ export function BookingDesk() {
             ]}
             onChange={setMode}
           />
+          <div className="row club-bookings__dates">
+            <button className="button button--sm" onClick={() => shift(-1)} aria-label={t.misc.prevDay}>
+              ←
+            </button>
+            <input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} aria-label={t.m.date} />
+            <button className="button button--sm" onClick={() => shift(1)} aria-label={t.misc.nextDay}>
+              →
+            </button>
+          </div>
           <button className="button button--sm" onClick={() => setClosing(true)}>
             {t.desk2.closeHall}
           </button>
-          <button className="button button--sm" onClick={() => shift(-1)} aria-label={t.misc.prevDay}>
-            ←
-          </button>
-          <input type="date" style={{ width: 'auto' }} value={date} onChange={(e) => e.target.value && setDate(e.target.value)} aria-label={t.m.date} />
-          <button className="button button--sm" onClick={() => shift(1)} aria-label={t.misc.nextDay}>
-            →
-          </button>
         </div>
       </div>
+      {adding && hallId && mode === 'day' && <p className="note">{t.workspace.addBookingHint}</p>}
       {hallId && state.data && <Conflicts hallId={hallId} tables={state.data.tables} version={version} onDone={state.reload} />}
       {closing && hallId && state.data && <CloseHall hallId={hallId} tables={state.data.tables} date={date} onClose={() => setClosing(false)} onDone={refresh} />}
       {moveError && <p className="note note--error">{moveError}</p>}

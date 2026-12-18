@@ -38,6 +38,7 @@ export interface UsersTable {
   platform_role: Generated<'user' | 'admin'>
   /** Explicit choice; NULL means the site default (Kazakh). */
   locale: 'ru' | 'kk' | 'en' | null
+  last_club_id: number | null
   totp_secret: string | null
   totp_enabled_at: Timestamp | null
   consent_at: Timestamp | null

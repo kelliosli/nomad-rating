@@ -14,34 +14,34 @@ const TELEGRAM = 'M21.9 4.3 2.9 11.6c-1 .4-1 1 .1 1.3l4.8 1.5 1.8 5.6c.2.6.1.9.8
 const WHATSAPP = 'M12 2a10 10 0 0 0-8.6 15L2 22l5.2-1.4A10 10 0 1 0 12 2Zm5.6 14.2c-.2.7-1.4 1.3-2 1.4-.5.1-1.1.1-1.8-.1-.4-.1-1-.3-1.7-.6-3-1.3-4.9-4.3-5-4.5-.2-.2-1.2-1.6-1.2-3s.7-2.1 1-2.4c.2-.3.5-.4.7-.4h.5c.2 0 .4 0 .6.5l.8 2c.1.2.1.4 0 .6l-.3.5-.4.4c-.1.1-.3.3-.1.6.2.3.8 1.4 1.8 2.3 1.3 1.1 2.3 1.5 2.6 1.6.3.1.5.1.6-.1l.9-1c.2-.2.4-.2.6-.1l2 .9c.2.1.4.2.5.3 0 .1 0 .7-.1 1.1Z'
 
 /** Share link + messengers (R-20, T-8); OG preview is served by /api/og/{t,s}/… for crawlers. */
-export function ShareBox({ slug, url, live, text }: { slug?: string; url: string; live?: boolean; text?: string }) {
+export function ShareBox({ url, text, broadcast, compact }: { url: string; text?: string; broadcast?: string; compact?: boolean }) {
   const [copied, setCopied] = useState(false)
-  const share = async () => {
-    if (navigator.share) {
-      await navigator.share({ url }).catch(() => {})
-      return
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(url)
+      setCopied(true)
+    } catch {
+      await navigator.share?.({ url }).catch(() => {})
     }
-    await navigator.clipboard?.writeText(url).catch(() => {})
-    setCopied(true)
   }
   return (
-    <aside className="panel sharebox">
+    <aside className={`panel sharebox${compact ? ' sharebox--compact' : ''}`}>
       <h2>{t.t.shareTitle}</h2>
-      <button className="button button--block" onClick={() => void share()}>
+      <button type="button" className="button button--block" onClick={() => void copyLink()}>
         {copied ? t.live.linkCopied : t.live.copyLink}
       </button>
       <div className="sharerow">
-        <a className="button" href={`https://t.me/share/url?${new URLSearchParams({ url, ...(text && { text }) })}`} target="_blank" rel="noopener noreferrer">
+        <a className="button" href={`https://t.me/share/url?${new URLSearchParams({ url, ...(text && { text }) })}`} target="_blank" rel="noopener noreferrer" aria-label={t.t.shareTelegram}>
           <Icon d={TELEGRAM} />
-          {t.t.shareTelegram}
+          {compact ? 'Telegram' : t.t.shareTelegram}
         </a>
-        <a className="button" href={`https://wa.me/?${new URLSearchParams({ text: text ? `${text} ${url}` : url })}`} target="_blank" rel="noopener noreferrer">
+        <a className="button" href={`https://wa.me/?${new URLSearchParams({ text: text ? `${text} ${url}` : url })}`} target="_blank" rel="noopener noreferrer" aria-label={t.t.shareWhatsapp}>
           <Icon d={WHATSAPP} />
-          {t.t.shareWhatsapp}
+          {compact ? 'WhatsApp' : t.t.shareWhatsapp}
         </a>
       </div>
-      {live && slug && (
-        <Link className="button button--primary button--block" to={`/t/${slug}/live`}>
+      {broadcast && (
+        <Link className="button button--primary button--block sharebox__broadcast" to={broadcast}>
           {t.live.open}
         </Link>
       )}

@@ -7,6 +7,7 @@ import type { ClubStatus } from '@nomad/shared'
 import { db, json } from '../db/index.ts'
 import { audit } from '../audit.ts'
 import { clubAccess, requireClubRight, requireUser } from '../auth/access.ts'
+import { rememberClub } from '../auth/sessions.ts'
 import { badRequest, forbidden, handler, notFound } from '../http/errors.ts'
 import { intParam, parseBody, phone } from '../http/validate.ts'
 import { bus } from '../realtime/bus.ts'
@@ -72,7 +73,7 @@ clubManageRouter.post(
       return c
     })
     await setClubStatus(club.id, 'review', user.id, null)
-    await db.updateTable('sessions').set({ active_club_id: club.id }).where('id', '=', user.sessionId).execute()
+    await db.transaction().execute((trx) => rememberClub(trx, user, club.id))
     res.status(201).json(club)
   }),
 )

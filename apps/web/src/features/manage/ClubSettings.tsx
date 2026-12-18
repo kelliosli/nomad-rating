@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { FileImage } from 'lucide-react'
 import { api } from '../../api/client.ts'
 import type { FormatOption } from '../../api/types.ts'
 import { useSession } from '../../app/auth.tsx'
@@ -59,37 +60,56 @@ const useClubManage = () => useApi<ClubManage>(`/clubs/${useClub().club.id}/mana
 function ImageUpload({ clubId, kind, url }: { clubId: number; kind: 'logo' | 'cover'; url: string | null }) {
   const [current, setCurrent] = useState(url)
   const upload = useAction()
+  const input = useRef<HTMLInputElement>(null)
+  const label = kind === 'logo' ? t.clubreg.logo : t.clubreg.cover
   return (
-    <Field label={kind === 'logo' ? t.clubreg.logo : t.clubreg.cover}>
-      {current && (
-        <img
-          src={current}
-          alt=""
-          height={kind === 'logo' ? 80 : 120}
-          style={{ objectFit: 'cover', borderRadius: 12, maxWidth: '100%' }}
+    <section className="club-profile__upload">
+      <h2>{label}</h2>
+      <div className="club-profile__preview">
+        {current ? (
+          <img
+            src={current}
+            alt=""
+            height={kind === 'logo' ? 80 : 120}
+            style={{ objectFit: 'cover', borderRadius: 12, maxWidth: '100%' }}
+          />
+        ) : (
+          <FileImage size={32} aria-hidden="true" />
+        )}
+        <button
+          type="button"
+          className="button button--sm"
+          disabled={upload.busy}
+          aria-label={`${label}: ${t.workspace.chooseFile}`}
+          onClick={() => input.current?.click()}
+        >
+          {t.workspace.chooseFile}
+        </button>
+        <input
+          ref={input}
+          hidden
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          onChange={(e) => {
+            const file = e.target.files?.[0]
+            e.currentTarget.value = ''
+            if (file)
+              void upload.run(async () =>
+                setCurrent(
+                  (
+                    await api<{ url: string }>(`/clubs/${clubId}/media/${kind}`, {
+                      method: 'POST',
+                      body: file,
+                      headers: { 'Content-Type': file.type },
+                    })
+                  ).url,
+                ),
+              )
+          }}
         />
-      )}
-      <input
-        type="file"
-        accept="image/jpeg,image/png,image/webp"
-        onChange={(e) => {
-          const file = e.target.files?.[0]
-          if (file)
-            void upload.run(async () =>
-              setCurrent(
-                (
-                  await api<{ url: string }>(`/clubs/${clubId}/media/${kind}`, {
-                    method: 'POST',
-                    body: file,
-                    headers: { 'Content-Type': file.type },
-                  })
-                ).url,
-              ),
-            )
-        }}
-      />
+      </div>
       {upload.notes}
-    </Field>
+    </section>
   )
 }
 
@@ -150,128 +170,131 @@ export function ClubSettings() {
       {(c) => {
         const hall = c.halls.find((h) => h.isDefault) ?? c.halls[0]
         return (
-          <div className="grid grid--half">
-            <section className="panel stack">
-              <div className="row row--between">
-                <h2>{t.clubreg.clubSection}</h2>
-                <span className={`chip ${STATUS_TONE[c.status] ?? ''}`}>{t.clubreg.status[c.status] ?? c.status}</span>
-              </div>
-              {c.statusReason && (
-                <p className="note note--error">
-                  {t.clubreg.reason}: {c.statusReason}
-                </p>
-              )}
-              {c.role === 'organizer' && (c.status === 'draft' || c.status === 'rejected') && (
-                <button
-                  className="button button--primary"
-                  disabled={status.busy}
-                  onClick={() =>
-                    void status.run(async () => {
-                      await api(`/clubs/${c.id}/submit`, { method: 'POST' })
-                      state.reload()
-                    })
-                  }
-                >
-                  {t.clubreg.submit}
-                </button>
-              )}
-              {status.notes}
-              <form
-                className="form"
-                onSubmit={(e) => {
-                  const f = fd(e)
-                  void profile.run(async () => {
-                    await api(`/clubs/${c.id}`, {
-                      method: 'PATCH',
-                      json: {
-                        name: f.get('name'),
-                        description: f.get('description'),
-                        cityId: Number(f.get('cityId')),
-                        telegramUrl: opt(f.get('telegramUrl')),
-                        instagramUrl: opt(f.get('instagramUrl')),
-                        contactTelegram: opt(f.get('contactTelegram')),
-                        contactEmail: opt(f.get('contactEmail')),
-                        contactPhone: opt(f.get('contactPhone')),
-                      },
-                    })
-                    const address = String(f.get('address') ?? '').trim()
-                    if (hall && address !== hall.address)
-                      await api(`/halls/${hall.id}`, { method: 'PATCH', json: { address } })
-                    return t.common.saved
-                  })
-                }}
-              >
-                <Field label={t.clubreg.name}>
-                  <input name="name" defaultValue={c.name} required />
-                </Field>
-                <Field label={t.common.city}>
-                  <select name="cityId" defaultValue={c.cityId}>
-                    {cities.map((x) => (
-                      <option key={x.id} value={x.id}>
-                        {x.name[locale]}
-                        {x.regionName ? ` · ${x.regionName[locale]}` : ''}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-                {hall && (
-                  <Field label={t.clubreg.address}>
-                    <input name="address" defaultValue={hall.address} minLength={3} required />
-                  </Field>
+          <div className="club-workspace__screen">
+            <header className="row">
+              <h1>{t.clubreg.clubSection}</h1>
+              <span className={`chip ${STATUS_TONE[c.status] ?? ''}`}>{t.clubreg.status[c.status] ?? c.status}</span>
+            </header>
+            <div className="grid grid--2 club-profile">
+              <section className="panel stack">
+                <h2>{t.workspace.clubProfile}</h2>
+                {c.statusReason && (
+                  <p className="note note--error">
+                    {t.clubreg.reason}: {c.statusReason}
+                  </p>
                 )}
-                <Field label={t.m.description}>
-                  <textarea name="description" rows={3} defaultValue={c.description} />
-                </Field>
-                <h3>{t.clubreg.contacts}</h3>
-                <Field label={t.clubreg.phone}>
-                  <input
-                    name="contactPhone"
-                    type="tel"
-                    autoComplete="tel"
-                    defaultValue={c.contactPhone ?? ''}
-                    placeholder="+7 701 123 45 67"
-                    pattern="[\d\s\+\(\)\-]{10,20}"
-                  />
-                </Field>
-                <Field label={t.clubreg.contactTelegram}>
-                  <input
-                    name="contactTelegram"
-                    defaultValue={c.contactTelegram ?? ''}
-                    placeholder="@club"
-                    maxLength={100}
-                  />
-                </Field>
-                <Field label={t.clubreg.contactEmail}>
-                  <input name="contactEmail" type="email" defaultValue={c.contactEmail ?? ''} />
-                </Field>
-                <Field label={t.clubreg.telegramChannel}>
-                  <input
-                    name="telegramUrl"
-                    defaultValue={c.telegramUrl ?? ''}
-                    placeholder="https://t.me/…"
-                    maxLength={200}
-                  />
-                </Field>
-                <Field label={t.clubreg.instagram}>
-                  <input
-                    name="instagramUrl"
-                    defaultValue={c.instagramUrl ?? ''}
-                    placeholder="https://instagram.com/…"
-                    maxLength={200}
-                  />
-                </Field>
-                {profile.notes}
-                <button className="button" disabled={profile.busy}>
-                  {t.common.save}
-                </button>
-              </form>
-            </section>
-            <div className="stack">
-              <section className="panel form">
-                <ImageUpload clubId={c.id} kind="logo" url={c.logoUrl} />
-                <ImageUpload clubId={c.id} kind="cover" url={c.coverUrl} />
+                {c.role === 'organizer' && (c.status === 'draft' || c.status === 'rejected') && (
+                  <button
+                    className="button button--primary"
+                    disabled={status.busy}
+                    onClick={() =>
+                      void status.run(async () => {
+                        await api(`/clubs/${c.id}/submit`, { method: 'POST' })
+                        state.reload()
+                      })
+                    }
+                  >
+                    {t.clubreg.submit}
+                  </button>
+                )}
+                {status.notes}
+                <form
+                  className="form"
+                  onSubmit={(e) => {
+                    const f = fd(e)
+                    void profile.run(async () => {
+                      await api(`/clubs/${c.id}`, {
+                        method: 'PATCH',
+                        json: {
+                          name: f.get('name'),
+                          description: f.get('description'),
+                          cityId: Number(f.get('cityId')),
+                          telegramUrl: opt(f.get('telegramUrl')),
+                          instagramUrl: opt(f.get('instagramUrl')),
+                          contactTelegram: opt(f.get('contactTelegram')),
+                          contactEmail: opt(f.get('contactEmail')),
+                          contactPhone: opt(f.get('contactPhone')),
+                        },
+                      })
+                      const address = String(f.get('address') ?? '').trim()
+                      if (hall && address !== hall.address)
+                        await api(`/halls/${hall.id}`, { method: 'PATCH', json: { address } })
+                      return t.common.saved
+                    })
+                  }}
+                >
+                  <Field label={t.clubreg.name}>
+                    <input name="name" defaultValue={c.name} required />
+                  </Field>
+                  <Field label={t.common.city}>
+                    <select name="cityId" defaultValue={c.cityId}>
+                      {cities.map((x) => (
+                        <option key={x.id} value={x.id}>
+                          {x.name[locale]}
+                          {x.regionName ? ` · ${x.regionName[locale]}` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                  {hall && (
+                    <Field label={t.clubreg.address}>
+                      <input name="address" defaultValue={hall.address} minLength={3} required />
+                    </Field>
+                  )}
+                  <Field label={t.m.description}>
+                    <textarea name="description" rows={3} defaultValue={c.description} />
+                  </Field>
+                  <h3>{t.clubreg.contacts}</h3>
+                  <Field label={t.clubreg.phone}>
+                    <input
+                      name="contactPhone"
+                      type="tel"
+                      autoComplete="tel"
+                      defaultValue={c.contactPhone ?? ''}
+                      placeholder="+7 701 123 45 67"
+                      pattern="[\d\s\+\(\)\-]{10,20}"
+                    />
+                  </Field>
+                  <Field label={t.clubreg.contactTelegram}>
+                    <input
+                      name="contactTelegram"
+                      defaultValue={c.contactTelegram ?? ''}
+                      placeholder="@club"
+                      maxLength={100}
+                    />
+                  </Field>
+                  <Field label={t.clubreg.contactEmail}>
+                    <input name="contactEmail" type="email" defaultValue={c.contactEmail ?? ''} />
+                  </Field>
+                  <Field label={t.clubreg.telegramChannel}>
+                    <input
+                      name="telegramUrl"
+                      defaultValue={c.telegramUrl ?? ''}
+                      placeholder="https://t.me/…"
+                      maxLength={200}
+                    />
+                  </Field>
+                  <Field label={t.clubreg.instagram}>
+                    <input
+                      name="instagramUrl"
+                      defaultValue={c.instagramUrl ?? ''}
+                      placeholder="https://instagram.com/…"
+                      maxLength={200}
+                    />
+                  </Field>
+                  {profile.notes}
+                  <button className="button button--primary" disabled={profile.busy}>
+                    {t.common.save}
+                  </button>
+                </form>
               </section>
-              <ClubDocuments clubId={c.id} />
+              <div className="stack">
+                <section className="panel form">
+                  <ImageUpload clubId={c.id} kind="logo" url={c.logoUrl} />
+                  <ImageUpload clubId={c.id} kind="cover" url={c.coverUrl} />
+                </section>
+                <ClubDocuments clubId={c.id} />
+              </div>
             </div>
           </div>
         )
@@ -418,5 +441,11 @@ export function ClubRequisites() {
 }
 
 export function ClubAppeals() {
-  return <ClubDisputeForm clubId={useClub().club.id} />
+  const { club } = useClub()
+  return (
+    <div className="club-workspace__screen">
+      <h1>{t.workspace.appeals}</h1>
+      <ClubDisputeForm clubId={club.id} />
+    </div>
+  )
 }

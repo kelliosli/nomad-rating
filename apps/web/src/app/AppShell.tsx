@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Building2 } from 'lucide-react'
 import { Navigate } from 'react-router'
 import { Link, NavLink, Outlet, useLocation } from 'react-router'
 import { t } from '../i18n/index.ts'
@@ -8,14 +9,17 @@ import { UserMenu } from './UserMenu.tsx'
 import { NotificationBell } from '../features/notifications/Bell.tsx'
 import { CallPopup } from '../features/conduct/CallPopup.tsx'
 import { DialogHost } from '../ui/dialogs.tsx'
-import { useFullscreenLayout } from './layout.ts'
+import { useClubWorkspaceLayout, useFullscreenLayout } from './layout.ts'
 import '../styles/app.css'
 
 export function AppShell() {
   const { me } = useSession()
   const { pathname } = useLocation()
   const fullscreen = useFullscreenLayout()
+  const workspace = useClubWorkspaceLayout()
+  const showPublicChrome = !fullscreen && !workspace
   const [menu, setMenu] = useState(false)
+  const activeClub = me.clubs.find((club) => club.id === me.activeClubId) ?? me.clubs[0]
 
   useEffect(() => {
     window.scrollTo(0, 0)
@@ -35,10 +39,10 @@ export function AppShell() {
   )
 
   return (
-    <div className={fullscreen ? 'app app--fullscreen' : 'app'}>
+    <div className={fullscreen ? 'app app--fullscreen' : workspace ? 'app app--club-workspace' : 'app'}>
       <CallPopup />
       {!fullscreen && <DialogHost />}
-      {!fullscreen && (
+      {showPublicChrome && (
         <header className="topbar">
           <div className="topbar__in">
             <Link className="logo" to="/" aria-label="Nomad">
@@ -66,6 +70,17 @@ export function AppShell() {
               </button>
               <NotificationBell />
               <LangSelect />
+              {me.user && activeClub && (
+                <Link
+                  className="button button--sm topbar__club"
+                  to="/manage"
+                  aria-label={`${t.nav.manage}: ${activeClub.name}`}
+                  title={`${t.nav.manage}: ${activeClub.name}`}
+                >
+                  <Building2 size={17} aria-hidden="true" />
+                  <span>{activeClub.name}</span>
+                </Link>
+              )}
               {me.user ? (
                 <UserMenu />
               ) : (
@@ -84,7 +99,7 @@ export function AppShell() {
       )}
       <Outlet key={me.user?.id ?? 0} />
       {fullscreen && <DialogHost />}
-      {!fullscreen && (
+      {showPublicChrome && (
         <footer className="foot">
           <span>© 2026 Nomad</span>
           <LangLinks />

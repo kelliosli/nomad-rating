@@ -9,6 +9,7 @@ import type { Transaction } from '../db/index.ts'
 import type { ClubScope, Database } from '../db/types.ts'
 import { audit } from '../audit.ts'
 import { requireClubRight, requireUser } from '../auth/access.ts'
+import { rememberClub } from '../auth/sessions.ts'
 import { newToken, tokenHash } from '../auth/tokens.ts'
 import { badRequest, conflict, forbidden, handler, notFound } from '../http/errors.ts'
 import { intParam, pageQuery, parseBody, parseQuery } from '../http/validate.ts'
@@ -233,8 +234,8 @@ invitationsRouter.post(
       else await trx.insertInto('club_members').values({ club_id: inv.club_id, user_id: user.id, role: 'helper', rights: inv.rights, scope: json(inv.scope) }).execute()
       await trx.updateTable('club_invitations').set({ status: 'accepted', accepted_by: user.id }).where('id', '=', inv.id).execute()
       await audit({ actorUserId: user.id, clubId: inv.club_id, entity: 'invitation', entityId: inv.id, action: 'accept', after: { rights: inv.rights, scope: inv.scope } }, trx)
+      await rememberClub(trx, user, inv.club_id)
     })
-    await db.updateTable('sessions').set({ active_club_id: inv.club_id }).where('id', '=', user.sessionId).execute()
     res.json({ clubId: inv.club_id })
   }),
 )

@@ -3,7 +3,8 @@
 import { createHash, randomBytes } from 'node:crypto'
 import type { NextFunction, Request, Response } from 'express'
 import { config } from '../config.ts'
-import { db } from '../db/index.ts'
+import { db, type Db } from '../db/index.ts'
+import { sql } from 'kysely'
 import type { ClubRight } from '@nomad/shared'
 
 export const SESSION_COOKIE = 'nomad_session'
@@ -34,10 +35,13 @@ export async function createSession(res: Response, userId: number, userAgent?: s
   const token = randomBytes(32).toString('base64url')
   const expires = new Date(Date.now() + config.SESSION_DAYS * 86400000)
   const member = await db
-    .selectFrom('club_members')
-    .select('club_id')
-    .where('user_id', '=', userId)
-    .orderBy('created_at')
+    .selectFrom('club_members as m')
+    .innerJoin('users as u', 'u.id', 'm.user_id')
+    .select('m.club_id')
+    .where('m.user_id', '=', userId)
+    .orderBy(sql`case when m.club_id = u.last_club_id then 0 else 1 end`)
+    .orderBy('m.created_at')
+    .orderBy('m.club_id')
     .executeTakeFirst()
   await db
     .insertInto('sessions')
@@ -56,6 +60,11 @@ export async function createSession(res: Response, userId: number, userAgent?: s
     expires,
     path: '/',
   })
+}
+
+export async function rememberClub(trx: Db, user: Pick<SessionUser, 'id' | 'sessionId'>, clubId: number) {
+  await trx.updateTable('users').set({ last_club_id: clubId }).where('id', '=', user.id).execute()
+  await trx.updateTable('sessions').set({ active_club_id: clubId }).where('id', '=', user.sessionId).execute()
 }
 
 export async function destroySession(req: Request, res: Response): Promise<void> {

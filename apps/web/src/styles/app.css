@@ -246,6 +246,24 @@
   font-weight: 700;
   background-color: transparent;
 }
+.topbar__in:has(.topbar__club) .mainnav {
+  position: static;
+  margin-inline: auto;
+  transform: none;
+}
+.topbar__in .topbar__club {
+  min-height: 40px;
+  max-width: 172px;
+  padding-inline: 10px;
+  border-radius: var(--radius-sm);
+}
+.topbar__club svg {
+  flex: none;
+}
+.topbar__club span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .iconbtn.topbar__burger,
 .topbar__drawer {
   display: none;
@@ -282,6 +300,20 @@
   }
   .logo img {
     height: 28px;
+  }
+  .topbar__in .topbar__club {
+    width: 40px;
+    flex: none;
+    padding: 0;
+  }
+  .topbar__club span {
+    display: none;
+  }
+}
+@media (max-width: 419px) {
+  .topbar__in:has(.topbar__club) .logo {
+    width: 38px;
+    overflow: hidden;
   }
 }
 .iconbtn {
@@ -2400,6 +2432,32 @@
 }
 .sharerow .button svg {
   flex: none;
+}
+.sharebox--compact {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 14px;
+}
+.app .sharebox--compact h2 {
+  flex-basis: 100%;
+  font-size: 17px;
+}
+.sharebox--compact .sharerow {
+  display: contents;
+}
+.sharebox--compact .button {
+  min-height: 36px;
+  width: auto;
+  max-width: 100%;
+  padding-inline: 10px;
+  gap: 5px;
+  font-size: 12px;
+  white-space: normal;
+}
+.sharebox--compact .sharebox__broadcast {
+  flex-basis: 100%;
 }
 .callpop {
   position: fixed;

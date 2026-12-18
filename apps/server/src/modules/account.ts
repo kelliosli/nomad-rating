@@ -13,7 +13,7 @@ import type { Transaction } from '../db/index.ts'
 import type { Database } from '../db/types.ts'
 import { audit } from '../audit.ts'
 import { hashPassword, verifyPassword } from '../auth/password.ts'
-import { createSession, sessionDigest, SESSION_COOKIE } from '../auth/sessions.ts'
+import { createSession, rememberClub, sessionDigest, SESSION_COOKIE } from '../auth/sessions.ts'
 import { requireUser } from '../auth/access.ts'
 import { consumeToken, issueToken } from '../auth/tokens.ts'
 import { badRequest, conflict, forbidden, handler, notFound, unauthorized } from '../http/errors.ts'
@@ -426,9 +426,11 @@ myAccountRouter.put(
   handler(async (req, res) => {
     const user = requireUser(req)
     const { clubId } = parseBody(z.object({ clubId: z.number().int().positive() }), req)
-    const member = await db.selectFrom('club_members').select('club_id').where('club_id', '=', clubId).where('user_id', '=', user.id).executeTakeFirst()
-    if (!member) throw forbidden('club.not_member')
-    await db.updateTable('sessions').set({ active_club_id: clubId }).where('id', '=', user.sessionId).execute()
+    await db.transaction().execute(async (trx) => {
+      const member = await trx.selectFrom('club_members').select('club_id').where('club_id', '=', clubId).where('user_id', '=', user.id).executeTakeFirst()
+      if (!member) throw forbidden('club.not_member')
+      await rememberClub(trx, user, clubId)
+    })
     res.json({ activeClubId: clubId })
   }),
 )

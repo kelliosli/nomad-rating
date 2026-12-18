@@ -1,18 +1,19 @@
 import { EntryName } from '../tournaments/EntryName.tsx'
 import { useState } from 'react'
+import { ChevronRight } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { api } from '../../api/client.ts'
 import type { ManageTournament, Participant, TournamentDetail } from '../../api/types.ts'
 import { useApi, useRoom } from '../../app/hooks.ts'
 import { errorText, t } from '../../i18n/index.ts'
-import { formatDateTime, formatDuration, formatTenge } from '../../i18n/format.ts'
+import { formatDateTime, formatDuration, formatTenge, localDate } from '../../i18n/format.ts'
 import { Async, StatusChip } from '../../ui/kit.tsx'
 import { PairOrganizer } from '../conduct/PairOrganizer.tsx'
 import { SavedCategories, TournamentForm } from '../conduct/TournamentForm.tsx'
 import type { TournamentInput } from '../conduct/TournamentForm.tsx'
 import { RegistrationQr } from '../tournaments/ShareBox.tsx'
 import { Structure } from '../tournaments/Structure.tsx'
-import { PlayerSearch, useClub } from './ManageLayout.tsx'
+import { ManageSectionTabs, PlayerSearch, useClub } from './ManageLayout.tsx'
 import { NewPlayer } from './ManagePlayers.tsx'
 import { TournamentDefaults } from './ClubSettings.tsx'
 import type { ClubDefaults } from './ClubSettings.tsx'
@@ -21,23 +22,47 @@ import { ask } from '../../ui/dialogs.tsx'
 export function ManageTournaments() {
   const { club, can } = useClub()
   const list = useApi<ManageTournament[]>(`/clubs/${club.id}/tournaments`)
+  const [status, setStatus] = useState('')
+  const [dates, setDates] = useState('all')
+  const today = localDate()
   return (
-    <div className="stack">
-      <section className="panel">
-        <div className="panel__head">
-          <h2>{t.m.tournaments}</h2>
-          {club.status === 'blocked' ? (
-            <span className="chip chip--bad">{t.errors['club.blocked']}</span>
-          ) : (
-            <Link className="button button--primary button--sm" to="new">
-              + {t.m.newTournament}
-            </Link>
-          )}
-        </div>
-        <Async state={list}>
-          {(rows) => (
-            <div className="tablewrap">
-              <table className="table">
+    <div className="club-workspace__screen">
+      <header className="panel__head">
+        <h1>{t.m.tournaments}</h1>
+        {club.status === 'blocked' ? (
+          <span className="chip chip--bad">{t.errors['club.blocked']}</span>
+        ) : (
+          <Link className="button button--primary button--sm" to="new">
+            + {t.m.newTournament}
+          </Link>
+        )}
+      </header>
+      <div className="row club-workspace__filters">
+        <ManageSectionTabs section="tournaments" />
+        <select aria-label={t.misc.status} value={status} onChange={(e) => setStatus(e.target.value)}>
+          <option value="">{t.workspace.allStatuses}</option>
+          {[...new Set(list.data?.map((x) => x.status))].map((value) => (
+            <option key={value} value={value}>
+              {t.t.status[value] ?? value}
+            </option>
+          ))}
+        </select>
+        <select aria-label={t.m.date} value={dates} onChange={(e) => setDates(e.target.value)}>
+          <option value="all">{t.workspace.allDates}</option>
+          <option value="upcoming">{t.workspace.upcomingDates}</option>
+          <option value="past">{t.workspace.pastDates}</option>
+        </select>
+      </div>
+      <Async state={list}>
+        {(rows) => {
+          const visible = rows.filter((x) => {
+            const isPast = localDate(new Date(x.starts_at)) < today
+            return (!status || x.status === status) && (dates === 'all' || isPast === (dates === 'past'))
+          })
+          if (!visible.length) return <p className="panel empty">{t.workspace.noMatches}</p>
+          return (
+            <div className="tablewrap club-events">
+              <table className="table club-events__table">
                 <thead>
                   <tr>
                     <th>{t.m.date}</th>
@@ -45,30 +70,38 @@ export function ManageTournaments() {
                     <th>{t.misc.status}</th>
                     <th className="num">{t.t.participants}</th>
                     <th className="num">{t.t.fee}</th>
+                    <th aria-hidden="true" />
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.map((x) => (
+                  {visible.map((x) => (
                     <tr key={x.id}>
-                      <td className="mono small muted">{formatDateTime(x.starts_at)}</td>
-                      <td>
+                      <td className="club-events__date muted">{formatDateTime(x.starts_at)}</td>
+                      <td className="club-events__title">
                         <Link to={String(x.id)}>{x.title}</Link>
                       </td>
-                      <td>
+                      <td className="club-events__status">
                         <StatusChip status={x.status} />
                       </td>
-                      <td className="num">
-                        {x.taken} / {x.max_participants}
+                      <td className="club-events__seats num">
+                        <span className="visually-hidden">{t.t.participants}: </span>
+                        {x.taken}/{x.max_participants}
                       </td>
-                      <td className="num">{formatTenge(x.fee)}</td>
+                      <td className="club-events__fee num">
+                        <span className="visually-hidden">{t.t.fee}: </span>
+                        {formatTenge(x.fee)}
+                      </td>
+                      <td className="club-events__arrow" aria-hidden="true">
+                        <ChevronRight size={16} />
+                      </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-          )}
-        </Async>
-      </section>
+          )
+        }}
+      </Async>
       {can('club') && <TournamentDefaults />}
     </div>
   )
@@ -92,7 +125,7 @@ export function NewTournament() {
             maxParticipants: d.maxParticipants,
             settings: d.settings,
           }}
-          onSaved={(id) => navigate(`/manage/tournaments/${id}/conduct`)}
+          onSaved={(id) => navigate(`/manage/tournaments/${id}`)}
         />
       )}
     </Async>
@@ -420,7 +453,7 @@ export function ManageTournamentPage() {
             </div>
 
             {tab === 'info' ? (
-              <div className="tabpanel">
+              <div className="tabpanel club-tournament__tabpanel">
                 <section className="panel">
                   <div className="panel__head">
                     <h2>{t.m.settingsTitle}</h2>
@@ -468,7 +501,7 @@ export function ManageTournamentPage() {
                 <RegistrationPanel key={d.id} d={d} run={run} onChanged={state.reload} />
               </div>
             ) : (
-              <div className="tabpanel">
+              <div className="tabpanel club-tournament__tabpanel">
                 {d.structure?.length ? <Structure stages={d.structure} format={d.format} /> : <p className="empty">{t.m.noStages}</p>}
               </div>
             )}

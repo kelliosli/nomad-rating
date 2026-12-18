@@ -222,7 +222,6 @@ export function ManageAudit() {
   const state = useApi<{ total: number; items: AuditItem[] }>(`/clubs/${club.id}/audit?limit=100${qs ? `&${qs}` : ''}`)
   return (
     <section className="panel stack">
-      <h2>{t.helpers.audit}</h2>
       <div className="row">
         <Field label={t.helpers.entity}>
           <select value={filters.entity} onChange={(e) => setFilters({ ...filters, entity: e.target.value })}>

@@ -315,7 +315,12 @@ export function EventView({ d, reload, admin }: { d: TournamentDetail; reload: (
 
         <div className="stack noprint">
           {!admin && <RegisterCategories d={d} reload={reload} />}
-          <ShareBox slug={d.slug} url={shareUrl} text={d.title} live={d.status === 'running'} />
+          <ShareBox
+            url={shareUrl}
+            text={d.title}
+            broadcast={admin && d.status === 'running' ? `/t/${d.slug}/live` : undefined}
+            compact
+          />
           {admin && <RegistrationQr url={shareUrl} />}
         </div>
       </div>

@@ -38,12 +38,12 @@ export function Finance() {
     setOffset(0)
   }
   return (
-    <div className="stack">
+    <div className="club-workspace__screen">
+      <h1>{t.finance.title}</h1>
       <section className="panel stack">
-        <h2>{t.finance.title}</h2>
         <p className="note">{t.finance.atClub}</p>
         {error && <p className="note note--error">{error}</p>}
-        <div className="row">
+        <div className="row club-finance__filters">
           <Field label={t.finance.from}>
             <input type="date" value={filters.from} onChange={(e) => set({ from: e.target.value })} />
           </Field>
@@ -67,7 +67,7 @@ export function Finance() {
         <Async state={state}>
           {(d) => (
             <>
-              <div className="tablewrap">
+              <div className="tablewrap club-finance__table">
                 <table className="table">
                   <thead>
                     <tr>
@@ -81,7 +81,7 @@ export function Finance() {
                   </thead>
                   <tbody>
                     {[...d.bySource.map((s) => [t.finance.sources[s.source], s] as const), [t.finance.total, d.totals] as const].map(([label, s]) => (
-                      <tr key={label}>
+                      <tr key={label} className={label === t.finance.total ? 'club-finance__total' : undefined}>
                         <td>{label === t.finance.total ? <b>{label}</b> : label}</td>
                         <td className="mono">{s.count}</td>
                         <td className="mono">{formatTenge(s.gross)}</td>
@@ -94,44 +94,59 @@ export function Finance() {
                 </table>
               </div>
               <p className="note small">{t.finance.totalsNote}</p>
+              <h2>{t.workspace.transactions}</h2>
               {d.rows.length === 0 ? (
                 <p className="note">{t.finance.empty}</p>
               ) : (
-                <div className="tablewrap">
-                  <table className="table">
-                    <thead>
-                      <tr>
-                        <th>{t.finance.date}</th>
-                        <th>{t.finance.purpose}</th>
-                        <th>{t.finance.payer}</th>
-                        <th>{t.finance.gross}</th>
-                        <th>{t.finance.commission}</th>
-                        <th>{t.finance.status}</th>
-                        <th>{t.finance.method}</th>
+                <div className="tablewrap club-finance__operations">
+                  <table className="table" role="table">
+                    <thead role="rowgroup">
+                      <tr role="row">
+                        <th scope="col">{t.finance.date}</th>
+                        <th scope="col">{t.finance.purpose}</th>
+                        <th scope="col">{t.finance.payer}</th>
+                        <th scope="col">{t.finance.gross}</th>
+                        <th scope="col">{t.finance.commission}</th>
+                        <th scope="col">{t.finance.status}</th>
+                        <th scope="col">{t.finance.method}</th>
                       </tr>
                     </thead>
-                    <tbody>
+                    <tbody role="rowgroup">
                       {d.rows.map((r) => (
-                        <tr key={r.id}>
-                          <td className="mono small">{formatDateTime(r.date)}</td>
-                          <td>
+                        <tr key={r.id} role="row">
+                          <td role="cell" className="club-finance__operation-date mono small">{formatDateTime(r.date)}</td>
+                          <td role="cell" className="club-finance__operation-purpose">
                             {t.finance.sources[r.source]}
                             {r.title && <div className="small">{r.title}</div>}
                           </td>
-                          <td>{r.payer ?? '—'}</td>
-                          <td className="mono">{formatTenge(r.amount)}</td>
-                          <td className="mono">{formatTenge(r.commission)}</td>
-                          <td>
-                            {t.finance.statuses[r.status]}
-                            {r.status === 'created' && r.method === 'at_club' && can(r.source === 'booking' ? 'bookings' : 'tournaments') && (
-                              <div>
+                          <td role="cell">
+                            <span className="club-finance__operation-label" aria-hidden="true">{t.finance.payer}</span>
+                            {r.payer ?? '—'}
+                          </td>
+                          <td role="cell">
+                            <span className="club-finance__operation-label" aria-hidden="true">{t.finance.gross}</span>
+                            <span className="mono">{formatTenge(r.amount)}</span>
+                          </td>
+                          <td role="cell">
+                            <span className="club-finance__operation-label" aria-hidden="true">{t.finance.commission}</span>
+                            <span className="mono">{formatTenge(r.commission)}</span>
+                          </td>
+                          <td role="cell" className="club-finance__operation-status">
+                            <div className="club-finance__operation-actions">
+                              <span className={`chip${r.status === 'succeeded' ? ' chip--ok' : r.status === 'created' ? ' chip--warn' : ''}`}>
+                                {t.finance.statuses[r.status]}
+                              </span>
+                              {r.status === 'created' && r.method === 'at_club' && can(r.source === 'booking' ? 'bookings' : 'tournaments') && (
                                 <button className="button button--sm" onClick={() => void collect(r)}>
                                   {t.finance.collect}
                                 </button>
-                              </div>
-                            )}
+                              )}
+                            </div>
                           </td>
-                          <td>{t.finance.methods[r.method]}</td>
+                          <td role="cell">
+                            <span className="club-finance__operation-label" aria-hidden="true">{t.finance.method}</span>
+                            {t.finance.methods[r.method]}
+                          </td>
                         </tr>
                       ))}
                     </tbody>

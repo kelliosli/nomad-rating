@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { ChevronRight } from 'lucide-react'
 import { Link } from 'react-router'
 import { api } from '../../api/client.ts'
 import { useApi } from '../../app/hooks.ts'
@@ -11,7 +12,8 @@ import { useClub } from './ManageLayout.tsx'
 
 type Today = {
   date: string
-  tournaments: { id: number; title: string; slug: string; startsAt: string; status: string; entries: number; checkedIn: number }[]
+  todayCounts?: { tournaments: number; bookings: number }
+  tournaments: { id: number; title: string; slug: string; startsAt: string; status: string; entries: number; checkedIn: number; maxParticipants?: number }[]
   bookings: { id: number; startsAt: string; endsAt: string; status: string; table: number; name: string | null }[]
   week: { from: string; expected: number; collected: number } | null
   tasks: { scores: number; checkin: number; disputes: number; invitations: number }
@@ -23,90 +25,194 @@ export function ClubToday() {
   return (
     <Async state={state}>
       {(d) => {
+        const managesTournaments = can('tournaments')
         const tasks = [
-          { n: d.tasks.scores, label: t.m.taskScores, to: 'tournaments', show: can('tournaments') },
-          { n: d.tasks.checkin, label: t.m.taskCheckin, to: 'tournaments', show: can('conduct') },
-          { n: d.tasks.disputes, label: t.m.taskDisputes, to: 'tournaments', show: can('tournaments') },
-          { n: d.tasks.invitations, label: t.m.taskInvitations, to: 'helpers', show: can('organizer') },
+          { n: d.tasks.scores, label: t.m.taskScores, to: '../tournaments', show: managesTournaments },
+          {
+            n: d.tasks.checkin,
+            label: t.m.taskCheckin,
+            to: managesTournaments ? '../tournaments' : null,
+            show: can('conduct'),
+          },
+          { n: d.tasks.disputes, label: t.m.taskDisputes, to: '../tournaments', show: managesTournaments },
+          { n: d.tasks.invitations, label: t.m.taskInvitations, to: '../settings/helpers', show: can('organizer') },
         ].filter((x) => x.show && x.n > 0)
-        const bookingDays = new Map<string, Today['bookings']>()
-        for (const b of d.bookings) {
-          const day = localDate(new Date(b.startsAt))
-          bookingDays.set(day, [...(bookingDays.get(day) ?? []), b])
-        }
+        const upcoming = d.tournaments.filter((x) => {
+          const date = localDate(new Date(x.startsAt))
+          return x.status === 'running' || (date >= d.date && ['published', 'registration_closed'].includes(x.status))
+        })
+        const now = Date.now()
+        const upcomingBookings = d.bookings.filter((b) => b.status !== 'no_show' && new Date(b.endsAt).getTime() > now)
+        const expected = d.week ? Math.max(0, d.week.expected - d.week.collected) : null
+        const metrics = [
+          {
+            label: t.workspace.todayTournaments,
+            value:
+              d.todayCounts?.tournaments ??
+              d.tournaments.filter((x) => localDate(new Date(x.startsAt)) === d.date).length,
+          },
+          {
+            label: t.workspace.todayBookings,
+            value:
+              d.todayCounts?.bookings ?? d.bookings.filter((b) => localDate(new Date(b.startsAt)) === d.date).length,
+          },
+          { label: t.m.tasks, value: tasks.reduce((total, x) => total + x.n, 0) },
+          ...(expected == null ? [] : [{ label: t.workspace.expectedWeek, value: formatTenge(expected) }]),
+        ]
         return (
-          <div className="grid grid--half">
-            <section className="panel stack">
-              <div className="panel__head">
-                <h2>{can('tournaments') ? <Link to="../tournaments">{t.m.tournaments}</Link> : t.m.tournaments}</h2>
-                {can('tournaments') && club.status !== 'blocked' && (
-                  <Link className="button button--primary button--sm" to="../tournaments/new">
-                    + {t.m.newTournament}
-                  </Link>
-                )}
-              </div>
-              {d.tournaments.length ? (
-                d.tournaments.map((x) => (
-                  <p key={x.id} className={`row row--between${localDate(new Date(x.startsAt)) < d.date ? ' muted' : ''}`}>
-                    <Link to={`../tournaments/${x.id}`}>
-                      {formatDateTime(x.startsAt)} · {x.title}
+          <div className="club-workspace__screen">
+            <header className="club-overview__heading">
+              <h1>{t.workspace.home}</h1>
+              <time dateTime={d.date}>{formatDate(`${d.date}T12:00:00+05:00`)}</time>
+            </header>
+            <dl className="panel club-overview__metrics">
+              {metrics.map(({ label, value }) => (
+                <div key={label}>
+                  <dt>{label}</dt>
+                  <dd>{value}</dd>
+                </div>
+              ))}
+            </dl>
+            <div className="club-overview__panels">
+              <section className="panel">
+                <div className="panel__head">
+                  <h2>
+                    {managesTournaments ? (
+                      <Link to="../tournaments">{t.workspace.nextTournaments}</Link>
+                    ) : (
+                      t.workspace.nextTournaments
+                    )}
+                  </h2>
+                  {managesTournaments && club.status !== 'blocked' && (
+                    <Link className="button button--primary button--sm" to="../tournaments/new">
+                      + {t.m.newTournament}
                     </Link>
-                    <span className="small muted">
-                      {x.checkedIn}/{x.entries} <StatusChip status={x.status} />
-                    </span>
-                  </p>
-                ))
-              ) : (
-                <p className="empty">{t.m.noneSoon}</p>
-              )}
-            </section>
-            <section className="panel stack">
-              <h2>{t.m.tasks}</h2>
-              {tasks.length ? (
-                tasks.map((x) => (
-                  <p key={x.label} className="row row--between">
-                    <Link to={`../${x.to}`}>{x.label}</Link>
-                    <b>{x.n}</b>
-                  </p>
-                ))
-              ) : (
-                <p className="empty">{t.m.noTasks}</p>
-              )}
-            </section>
-            <section className="panel stack">
-              <h2>{can('bookings') ? <Link to="../bookings">{t.m.desk}</Link> : t.m.desk}</h2>
-              {bookingDays.size ? (
-                [...bookingDays].map(([day, list]) => (
-                  <div key={day} className="stack">
-                    <h3 className="small muted">{formatDate(list[0]!.startsAt)}</h3>
-                    {list.map((b) => (
-                      <p key={b.id} className="row row--between small">
-                        <span>
-                          {formatTime(b.startsAt)}–{formatTime(b.endsAt)} · {t.t.table} {b.table} · {b.name ?? '—'}
+                  )}
+                </div>
+                {upcoming.length ? (
+                  <div className="club-overview__list">
+                    {upcoming.slice(0, 5).map((x) => (
+                      <Link
+                        key={x.id}
+                        className="club-overview__item"
+                        to={managesTournaments ? `../tournaments/${x.id}` : `/t/${x.slug}`}
+                      >
+                        <time dateTime={x.startsAt} className="muted">
+                          {formatDateTime(x.startsAt)}
+                        </time>
+                        <strong>{x.title}</strong>
+                        <span className="club-overview__item-meta">
+                          {x.maxParticipants == null
+                            ? `${x.checkedIn}/${x.entries}`
+                            : `${x.entries}/${x.maxParticipants}`}
+                          <StatusChip status={x.status} />
                         </span>
-                        <span className="chip">{t.b.status[b.status] ?? b.status}</span>
-                      </p>
+                        <ChevronRight size={16} aria-hidden="true" />
+                      </Link>
                     ))}
                   </div>
-                ))
-              ) : (
-                <p className="empty">{t.m.noneSoon}</p>
-              )}
-            </section>
-            {d.week && (
-              <section className="panel stack">
-                <h2>{t.m.week}</h2>
-                <p className="row row--between">
-                  {t.m.expected} <b>{formatTenge(d.week.expected)}</b>
-                </p>
-                <p className="row row--between">
-                  {t.finance.collected} <b>{formatTenge(d.week.collected)}</b>
-                </p>
-                <Link to="../finance" className="small">
-                  {t.finance.title}
-                </Link>
+                ) : (
+                  <p className="empty">{t.m.noneSoon}</p>
+                )}
               </section>
-            )}
+              <section className="panel">
+                <h2>{t.m.tasks}</h2>
+                {tasks.length ? (
+                  <div className="club-overview__list">
+                    {tasks.map((x) =>
+                      x.to ? (
+                        <Link to={x.to} key={x.label} className="club-overview__task">
+                          {x.label}
+                          <b>{x.n}</b>
+                          <ChevronRight size={16} aria-hidden="true" />
+                        </Link>
+                      ) : (
+                        <div key={x.label} className="club-overview__task">
+                          {x.label}
+                          <b>{x.n}</b>
+                        </div>
+                      ),
+                    )}
+                  </div>
+                ) : (
+                  <p className="empty">{t.m.noTasks}</p>
+                )}
+              </section>
+              <section className="panel">
+                <div className="panel__head">
+                  <h2>
+                    {can('bookings') ? (
+                      <Link to="../bookings">{t.workspace.nextBookings}</Link>
+                    ) : (
+                      t.workspace.nextBookings
+                    )}
+                  </h2>
+                  {can('bookings') && club.status === 'active' && club.halls.length > 0 && (
+                    <Link className="button button--primary button--sm" to="../bookings?add=1">
+                      + {t.workspace.addBooking}
+                    </Link>
+                  )}
+                </div>
+                {upcomingBookings.length ? (
+                  <div className="club-overview__list">
+                    {upcomingBookings.slice(0, 5).map((b) => {
+                      const date = localDate(new Date(b.startsAt))
+                      const info = (
+                        <>
+                          <strong>
+                            {t.t.table} {b.table}
+                          </strong>
+                          <span className="muted">
+                            {date !== d.date && `${formatDate(b.startsAt)}, `}
+                            {formatTime(b.startsAt)}–{formatTime(b.endsAt)}
+                            {b.name && ` · ${b.name}`}
+                          </span>
+                          <span
+                            className={`chip${b.status === 'confirmed' || b.status === 'arrived' ? ' chip--ok' : ''}`}
+                          >
+                            {t.b.status[b.status] ?? b.status}
+                          </span>
+                        </>
+                      )
+                      return can('bookings') ? (
+                        <Link
+                          key={b.id}
+                          className="club-overview__item club-overview__booking"
+                          to={`../bookings?date=${date}`}
+                        >
+                          {info}
+                          <ChevronRight size={16} aria-hidden="true" />
+                        </Link>
+                      ) : (
+                        <div key={b.id} className="club-overview__item club-overview__booking">
+                          {info}
+                        </div>
+                      )
+                    })}
+                  </div>
+                ) : (
+                  <p className="empty">{t.m.noneSoon}</p>
+                )}
+              </section>
+              {d.week && expected != null && (
+                <section className="panel">
+                  <h2>{t.m.week}</h2>
+                  <dl className="club-overview__money">
+                    <div>
+                      <dt>{t.finance.collected}</dt>
+                      <dd>{formatTenge(d.week.collected)}</dd>
+                    </div>
+                    <div>
+                      <dt>{t.m.expected}</dt>
+                      <dd>{formatTenge(expected)}</dd>
+                    </div>
+                  </dl>
+                  <Link to="../finance" className="club-overview__finance">
+                    {t.finance.title} <ChevronRight size={16} aria-hidden="true" />
+                  </Link>
+                </section>
+              )}
+            </div>
           </div>
         )
       }}
@@ -175,58 +281,84 @@ export function ClubDisputeForm({ clubId }: { clubId: number }) {
   const [ref, setRef] = useState('')
   const [reason, setReason] = useState('')
   const act = useAction()
-  const list = useApi<{ id: number; entity: string; entityId: string; reason: string; status: string; resolution: string | null; createdAt: string }[]>(`/rating/clubs/${clubId}/disputes`)
+  const list = useApi<
+    {
+      id: number
+      entity: string
+      entityId: string
+      reason: string
+      status: string
+      resolution: string | null
+      createdAt: string
+    }[]
+  >(`/rating/clubs/${clubId}/disputes`)
   return (
-    <section className="panel stack">
-      <h2>{t.clubreg.disputeTitle}</h2>
-      <p className="small muted">{t.clubreg.disputeHint}</p>
-      <Field label={t.clubreg.disputeSubject}>
-        <select value={subject} onChange={(e) => setSubject(e.target.value as typeof subject)}>
-          {SUBJECTS.map((s) => (
-            <option key={s} value={s}>
-              {t.clubreg.disputeSubjects[s]}
-            </option>
-          ))}
-        </select>
-      </Field>
-      <Field label={t.clubreg.disputeRef}>
-        <input value={ref} maxLength={60} onChange={(e) => setRef(e.target.value)} />
-      </Field>
-      <Field label={t.clubreg.disputeReason}>
-        <textarea rows={3} value={reason} maxLength={2000} onChange={(e) => setReason(e.target.value)} />
-      </Field>
-      {act.notes}
-      <button
-        className="button"
-        disabled={act.busy || reason.trim().length < 3}
-        onClick={() =>
-          void act.run(async () => {
-            await api(`/clubs/${clubId}/disputes`, { method: 'POST', json: { subject, ref, reason } })
-            setReason('')
-            setRef('')
-            list.reload()
-            return t.clubreg.disputeSent
-          })
-        }
-      >
-        {t.clubreg.disputeSend}
-      </button>
-      <Async state={list}>
-        {(items) => (
-          <>
-            {items
-              .filter((d) => d.entity.startsWith('club_'))
-              .map((d) => (
-                <p key={d.id} className="small">
-                  {formatDateTime(d.createdAt)} · {t.clubreg.disputeSubjects[d.entity.slice(5) as (typeof SUBJECTS)[number]] ?? d.entity} · <StatusChip status={d.status} />
-                  <br />
-                  {d.reason}
-                  {d.resolution && <span className="muted"> — {d.resolution}</span>}
-                </p>
-              ))}
-          </>
-        )}
-      </Async>
-    </section>
+    <div className="grid grid--half">
+      <section className="panel stack">
+        <h2>{t.workspace.appealNew}</h2>
+        <p className="small muted">{t.clubreg.disputeHint}</p>
+        <Field label={t.clubreg.disputeSubject}>
+          <select value={subject} onChange={(e) => setSubject(e.target.value as typeof subject)}>
+            {SUBJECTS.map((s) => (
+              <option key={s} value={s}>
+                {t.clubreg.disputeSubjects[s]}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label={t.clubreg.disputeRef}>
+          <input value={ref} maxLength={60} onChange={(e) => setRef(e.target.value)} />
+        </Field>
+        <Field label={t.clubreg.disputeReason}>
+          <textarea rows={4} value={reason} maxLength={2000} onChange={(e) => setReason(e.target.value)} />
+        </Field>
+        {act.notes}
+        <div>
+          <button
+            type="button"
+            className="button button--primary"
+            disabled={act.busy || reason.trim().length < 3}
+            onClick={() =>
+              void act.run(async () => {
+                await api(`/clubs/${clubId}/disputes`, { method: 'POST', json: { subject, ref, reason } })
+                setReason('')
+                setRef('')
+                list.reload()
+                return t.clubreg.disputeSent
+              })
+            }
+          >
+            {t.clubreg.disputeSend}
+          </button>
+        </div>
+      </section>
+      <section className="panel stack">
+        <h2>{t.workspace.appealHistory}</h2>
+        <Async state={list}>
+          {(items) => {
+            const appeals = items.filter((d) => d.entity.startsWith('club_'))
+            return appeals.length ? (
+              <div className="club-overview__list">
+                {appeals.map((d) => (
+                  <article className="club-appeal" key={d.id}>
+                    <div className="row row--between">
+                      <h3>{t.clubreg.disputeSubjects[d.entity.slice(5) as (typeof SUBJECTS)[number]] ?? d.entity}</h3>
+                      <StatusChip status={d.status} />
+                    </div>
+                    <time dateTime={d.createdAt} className="small muted">
+                      {formatDateTime(d.createdAt)}
+                    </time>
+                    <p>{d.reason}</p>
+                    {d.resolution && <p className="muted">{d.resolution}</p>}
+                  </article>
+                ))}
+              </div>
+            ) : (
+              <p className="empty">{t.workspace.noAppeals}</p>
+            )
+          }}
+        </Async>
+      </section>
+    </div>
   )
 }

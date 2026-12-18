@@ -38,7 +38,7 @@ export const limiter = rateLimit({ windowMs: 15 * 60000, limit: 30, standardHead
 export async function currentUserView(userId: number, session?: { activeClubId: number | null; mfaVerified: boolean }) {
   const user = await db
     .selectFrom('users')
-    .select(['id', 'email', 'platform_role', 'locale', 'email_verified_at', 'password_hash', 'google_sub', 'totp_enabled_at', 'consent_at'])
+    .select(['id', 'email', 'platform_role', 'locale', 'last_club_id', 'email_verified_at', 'password_hash', 'google_sub', 'totp_enabled_at', 'consent_at'])
     .where('id', '=', userId)
     .executeTakeFirstOrThrow()
   const player = await db
@@ -53,7 +53,12 @@ export async function currentUserView(userId: number, session?: { activeClubId: 
     .innerJoin('clubs as c', 'c.id', 'm.club_id')
     .select(['c.id', 'c.slug', 'c.name', 'c.status', 'm.role', 'm.rights'])
     .where('m.user_id', '=', userId)
+    .orderBy('m.created_at')
+    .orderBy('m.club_id')
     .execute()
+  const activeClub = clubs.find((club) => club.id === user.last_club_id)
+    ?? clubs.find((club) => club.id === session?.activeClubId)
+    ?? clubs[0]
   return {
     user: {
       id: user.id,
@@ -70,7 +75,7 @@ export async function currentUserView(userId: number, session?: { activeClubId: 
     },
     player: player ? { ...player, level_open: (player.rated_matches ?? 0) === 0 && !['rttf', 'admin', 'calibration'].includes(player.source ?? '') } : null,
     clubs,
-    activeClubId: session?.activeClubId ?? clubs[0]?.id ?? null,
+    activeClubId: activeClub?.id ?? null,
   }
 }
 

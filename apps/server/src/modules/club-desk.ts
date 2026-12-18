@@ -45,8 +45,9 @@ clubDeskRouter.get(
     const [tournaments, bookings, money, scores, checkin, disputes, invitations] = await Promise.all([
       db
         .selectFrom('tournaments as t')
-        .select(['t.id', 't.title', 't.slug', 't.starts_at', 't.status'])
+        .select(['t.id', 't.title', 't.slug', 't.starts_at', 't.status', 't.max_participants'])
         .select((eb) => [
+          sql<number>`count(*) filter (where t.starts_at >= ${d.today} and t.starts_at < ${d.tomorrow}) over ()`.as('today_count'),
           eb.selectFrom('entries as e').select(count).whereRef('e.tournament_id', '=', 't.id').where('e.status', 'in', ['awaiting_payment', 'paid', 'checked_in', 'playing', 'completed']).as('entries'),
           eb.selectFrom('entries as e').select(count).whereRef('e.tournament_id', '=', 't.id').where('e.status', 'in', ['checked_in', 'playing', 'completed']).as('checked_in'),
         ])
@@ -54,6 +55,7 @@ clubDeskRouter.get(
         .where('t.status', 'not in', ['draft', 'cancelled'])
         .where('t.parent_id', 'is', null)
         .where('t.starts_at', '>=', new Date(d.today.getTime() - DESK_DAYS * 86400_000))
+        .orderBy(sql`case when t.status = 'running' or t.starts_at >= ${d.today} then 0 else 1 end`)
         .orderBy('t.starts_at')
         .limit(50)
         .execute(),
@@ -62,6 +64,7 @@ clubDeskRouter.get(
         .innerJoin('hall_tables as ht', 'ht.id', 'b.table_id')
         .leftJoin('players as p', 'p.id', 'b.player_id')
         .select(['b.id', 'b.starts_at', 'b.ends_at', 'b.status', 'ht.number as table', 'b.guest_name', 'p.first_name', 'p.last_name'])
+        .select(sql<number>`count(*) filter (where b.starts_at < ${d.tomorrow}) over ()`.as('today_count'))
         .where('b.club_id', '=', clubId)
         .where('b.status', 'in', ['held', 'confirmed', 'arrived', 'no_show'])
         .where('b.starts_at', '>=', d.today)
@@ -101,7 +104,8 @@ clubDeskRouter.get(
     ])
     res.json({
       date: new Date(d.today.getTime() + OFFSET_MS).toISOString().slice(0, 10),
-      tournaments: tournaments.map((t) => ({ id: t.id, title: t.title, slug: t.slug, startsAt: t.starts_at, status: t.status, entries: Number(t.entries ?? 0), checkedIn: Number(t.checked_in ?? 0) })),
+      todayCounts: { tournaments: Number(tournaments[0]?.today_count ?? 0), bookings: Number(bookings[0]?.today_count ?? 0) },
+      tournaments: tournaments.map((t) => ({ id: t.id, title: t.title, slug: t.slug, startsAt: t.starts_at, status: t.status, maxParticipants: t.max_participants, entries: Number(t.entries ?? 0), checkedIn: Number(t.checked_in ?? 0) })),
       bookings: bookings.map((b) => ({ id: b.id, startsAt: b.starts_at, endsAt: b.ends_at, status: b.status, table: b.table, name: b.last_name ? `${b.last_name} ${b.first_name}` : b.guest_name })),
       week: money ? { from: new Date(d.week.getTime() + OFFSET_MS).toISOString().slice(0, 10), expected: Number(money.expected), collected: Number(money.collected) } : null,
       tasks: { scores: n(scores), checkin: n(checkin), disputes: n(disputes), invitations: n(invitations) },

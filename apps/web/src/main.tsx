@@ -23,7 +23,7 @@ import { Home } from './features/home/Home.tsx'
 import { MyBookingsPage } from './features/booking/MyBookings.tsx'
 import { BookingDesk } from './features/manage/BookingDesk.tsx'
 import { HallSettings } from './features/manage/HallSettings.tsx'
-import { Guard, ManageIndex, ManageLayout } from './features/manage/ManageLayout.tsx'
+import { Guard, ManageIndex, ManageLayout, ManageSectionTabs } from './features/manage/ManageLayout.tsx'
 import { ManagePlayers } from './features/manage/ManagePlayers.tsx'
 import { ManageTournamentPage, ManageTournaments, NewTournament } from './features/manage/ManageTournaments.tsx'
 import { Profile } from './features/players/Profile.tsx'
@@ -135,6 +135,7 @@ const router = createBrowserRouter([
       {
         path: 'manage',
         element: <ManageLayout />,
+        handle: 'club-workspace',
         children: [
           { index: true, element: <ManageIndex /> },
           { path: 'today', element: <ClubToday /> },
@@ -179,7 +180,10 @@ const router = createBrowserRouter([
             path: 'bookings',
             element: (
               <Guard right="bookings">
-                <BookingDesk />
+                <div className="club-workspace__screen">
+                  <h1>{t.m.desk}</h1>
+                  <BookingDesk />
+                </div>
               </Guard>
             ),
           },
@@ -195,7 +199,11 @@ const router = createBrowserRouter([
             path: 'settings',
             element: (
               <Guard right="club">
-                <HallSettings />
+                <div className="club-workspace__screen">
+                  <h1>{t.workspace.settings}</h1>
+                  <ManageSectionTabs section="settings" />
+                  <HallSettings />
+                </div>
               </Guard>
             ),
           },
@@ -218,29 +226,42 @@ const router = createBrowserRouter([
             ),
           },
           {
-            path: 'helpers',
+            path: 'settings/helpers',
             element: (
               <Guard right="organizer">
-                <Helpers />
+                <div className="club-workspace__screen">
+                  <h1>{t.workspace.settings}</h1>
+                  <ManageSectionTabs section="settings" />
+                  <Helpers />
+                </div>
               </Guard>
             ),
           },
+          { path: 'helpers', element: <Navigate to="/manage/settings/helpers" replace /> },
           {
             path: 'audit',
             element: (
               <Guard right="organizer">
-                <ManageAudit />
+                <div className="club-workspace__screen">
+                  <h1>{t.helpers.audit}</h1>
+                  <ManageAudit />
+                </div>
               </Guard>
             ),
           },
           {
-            path: 'leagues',
+            path: 'tournaments/leagues',
             element: (
               <Guard right="tournaments">
-                <ManageLeagues />
+                <div className="club-workspace__screen">
+                  <h1>{t.m.tournaments}</h1>
+                  <ManageSectionTabs section="tournaments" />
+                  <ManageLeagues />
+                </div>
               </Guard>
             ),
           },
+          { path: 'leagues', element: <Navigate to="/manage/tournaments/leagues" replace /> },
         ],
       },
       {
