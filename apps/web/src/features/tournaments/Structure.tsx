@@ -148,24 +148,26 @@ function TieBreak({ row, rows, matches }: { row: StandingRow; rows: StandingRow[
 }
 
 /** Group as a «players × players» table: the diagonal is hatched, a cell is the row player's match with the column player. */
-function GroupMatrix({
+export function GroupMatrix({
   g,
   title,
-  points,
+  points = DEFAULT_POINTS,
   advancing,
   me,
   staff,
   locks,
   conduct,
+  scoreboard = false,
 }: {
   g: GroupView
   title: string
-  points: Points
-  advancing: Set<number>
+  points?: Points
+  advancing?: Set<number>
   me?: number
   staff?: StaffTools
   locks?: Record<string, LockReason | null>
   conduct?: ConductTools
+  scoreboard?: boolean
 }) {
   const [opened, setOpened] = useState<number | null>(null)
   const query = conduct?.search.trim().toLocaleLowerCase() ?? ''
@@ -218,10 +220,10 @@ function GroupMatrix({
         </td>
       )
     }
-    if (m.status === 'playing') {
+    if (m.status === 'playing' || (scoreboard && m.status === 'called')) {
       return (
         <td key={col.entryId} className="gm__cell is-live">
-          <span className="gm__live">LIVE</span>
+          <span className="gm__live">{m.status === 'called' ? t.conduct.matchStatus.called : 'LIVE'}</span>
           {m.table != null && (
             <small>
               {t.t.table} {m.table}
@@ -235,15 +237,27 @@ function GroupMatrix({
       const other = home ? m.setsAway : m.setsHome
       const won = m.winnerEntryId === row.entryId
       const pts = won ? points.win : m.resultType === 'walkover' ? points.walkover : points.loss
+      const score = own != null && other != null ? `${own}:${other}` : t.t.walkoverShort
+      const toggle = () => setOpened(opened === m.id ? null : m.id)
+      const className = `gm__cell ${won ? 'is-win' : 'is-loss'}${opened === m.id ? ' is-open' : ''}`
+      if (scoreboard) {
+        return (
+          <td key={col.entryId} className={className}>
+            <button type="button" className="gm__score" aria-expanded={opened === m.id} onClick={toggle}>
+              <span className="visually-hidden">{row.name} — {col.name}: </span>{score}
+            </button>
+          </td>
+        )
+      }
       return (
         <td
           key={col.entryId}
-          className={`gm__cell ${won ? 'is-win' : 'is-loss'}${opened === m.id ? ' is-open' : ''}`}
+          className={className}
           title={gamesOf(m, !home) || undefined}
-          onClick={() => setOpened(opened === m.id ? null : m.id)}
+          onClick={toggle}
         >
           <b>{pts}</b>
-          <small>{own != null && other != null ? `${own}:${other}` : t.t.walkoverShort}</small>
+          <small>{score}</small>
         </td>
       )
     }
@@ -261,18 +275,19 @@ function GroupMatrix({
   }
 
   return (
-    <section className={`panel gm${conduct ? ' gm--conduct' : ''}`}>
+    <section className={`panel gm${conduct ? ' gm--conduct' : ''}${scoreboard ? ' gm--scoreboard' : ''}`}>
       <div className="gm__head">
-        <h3>{title}</h3>
+        {scoreboard ? <h2>{title}</h2> : <h3>{title}</h3>}
         {total > 0 && <span>{finished >= total ? t.t.groupDone : t.t.groupPlayed(finished, total)}</span>}
       </div>
-      <div className="scrollx">
-        <table className="gm__table">
+      <div className="scrollx" tabIndex={scoreboard ? 0 : undefined}>
+        <table className="gm__table" aria-label={scoreboard ? title : undefined}>
           <thead>
             <tr>
               <th className="gm__no">№</th>
               <th className="gm__name">{t.t.player}</th>
               {conduct && <th className="gm__rating" title={t.t.rating}>{t.conduct.ratingShort}</th>}
+              {scoreboard && <th className="gm__rating">{t.t.rating}</th>}
               {players.map((p, i) => (
                 <th key={p.entryId} className="gm__col">
                   {i + 1}
@@ -288,7 +303,7 @@ function GroupMatrix({
               const any = g.matches.some(
                 (m) => played(m) && (m.home?.entryId === p.entryId || m.away?.entryId === p.entryId),
               )
-              const cls = [advancing.has(p.entryId) ? 'is-adv' : '', p.playerId === me ? 'is-me' : '', query && matchesPlayer(p, query) ? 'is-found' : ''].join(' ').trim()
+              const cls = [advancing?.has(p.entryId) ? 'is-adv' : '', p.playerId === me ? 'is-me' : '', query && matchesPlayer(p, query) ? 'is-found' : ''].join(' ').trim()
               return (
                 <tr key={p.entryId} className={cls || undefined}>
                   <td className="gm__no">{i + 1}</td>
@@ -297,6 +312,7 @@ function GroupMatrix({
                     <PickButton entryId={p.entryId} lock={locks?.[p.entryId]} staff={staff} />
                   </th>
                   {conduct && <td className="gm__rating">{p.rating ?? '—'}</td>}
+                  {scoreboard && <td className="gm__rating">{p.rating ?? p.startLevel ?? '—'}</td>}
                   {players.map((c) => cell(p, c))}
                   <td className="gm__sum">{r ? r.points : any ? earned(p.entryId) : ''}</td>
                   <td className="gm__sum">{r && (conduct ? <span className="conduct-place">{r.place}</span> : r.place)}</td>
@@ -329,10 +345,10 @@ function GroupMatrix({
           )}
         </div>
       )}
-      {!conduct && g.matches.some((m) => played(m) && m.resultType === 'normal' && !m.games?.length) && (
+      {!conduct && !scoreboard && g.matches.some((m) => played(m) && m.resultType === 'normal' && !m.games?.length) && (
         <p className="small muted">{t.t.noGamePoints}</p>
       )}
-      {g.standings?.rows.some((r) => r.decidedBy && r.tiedIds?.length) && (
+      {!scoreboard && g.standings?.rows.some((r) => r.decidedBy && r.tiedIds?.length) && (
         <div className="stack">
           {g.standings.rows.map((r) => (
             <TieBreak key={r.id} row={r} rows={g.standings!.rows} matches={g.matches} />

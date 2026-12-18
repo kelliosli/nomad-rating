@@ -1,3 +1,25 @@
+.app--fullscreen {
+  --radius: 10px;
+  --radius-sm: 8px;
+  --radius-xs: 6px;
+  background: var(--bg);
+}
+
+:root:not([data-theme='light']) .app--fullscreen {
+  --bg-2: #0b1a31;
+  --surface: #0f213d;
+  --surface-strong: #132848;
+  --surface-sunk: #081629;
+  --surface-hover: #16294a;
+  --card: var(--bg-2);
+  --line: rgba(255, 255, 255, 0.1);
+  --line-strong: rgba(255, 255, 255, 0.2);
+}
+
+.app--fullscreen::before {
+  display: none;
+}
+
 .manage-fullscreen {
   display: flex;
   flex-direction: column;
@@ -97,6 +119,7 @@
 .conduct-control[aria-current] {
   color: var(--accent-on-soft);
   background: var(--accent-soft);
+  border-color: var(--accent-line);
 }
 
 .conduct-control:disabled {
@@ -211,6 +234,7 @@
 .conduct-progress__stages button[aria-pressed='true'] > span {
   border: 2px solid var(--accent);
   background: var(--surface-strong);
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
 .conduct-progress__stats {
@@ -307,14 +331,14 @@
 }
 
 .conduct-groups.stage {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr));
+  align-items: start;
   gap: 12px;
 }
 
 .conduct-groups > :not(.gm--conduct) {
-  flex-basis: 100%;
+  grid-column: 1 / -1;
 }
 
 .conduct .gm--conduct {
@@ -328,15 +352,39 @@
 
 .gm--conduct .gm__head {
   justify-content: flex-start;
+  align-items: baseline;
   gap: 8px;
   padding: 10px 12px;
   background: var(--surface-sunk);
 }
 
+.app .gm--conduct .gm__head h3 {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.gm--conduct .gm__head span {
+  color: var(--text-3);
+  font-size: 12px;
+}
+
 .gm--conduct .gm__table {
+  width: 100%;
   min-width: auto;
-  table-layout: fixed;
   white-space: nowrap;
+}
+
+.gm--conduct .stack,
+.gm--conduct .note {
+  margin: 8px 12px;
+}
+
+.gm--conduct details {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .gm--conduct .gm__table th,
@@ -360,11 +408,9 @@
 
 .gm--conduct .gm__table .gm__name {
   position: relative;
-  min-width: 0;
-  width: 132px;
-  max-width: 132px;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  width: 100%;
+  text-align: start;
+  white-space: nowrap;
 }
 
 .gm--conduct .gm__table .gm__name:has(.brk__pick) {
@@ -659,6 +705,25 @@
   flex-wrap: wrap;
   padding: 8px 0;
   border-bottom: 1px solid var(--line);
+}
+
+.conduct-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+}
+
+.conduct-filters input[type='search'] {
+  grid-column: span 2;
+}
+
+.conduct-matches td {
+  vertical-align: middle;
+}
+
+.conduct-matches td:last-child .row {
+  flex-wrap: nowrap;
+  justify-content: flex-end;
 }
 
 .conduct-wrap {

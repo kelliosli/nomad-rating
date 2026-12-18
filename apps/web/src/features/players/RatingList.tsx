@@ -12,6 +12,8 @@ const PAGE_SIZE = 25
 
 type RatingPage = { total: number; items: RatingRow[] }
 
+const rowKey = (p: RatingRow) => (p.id == null ? `rttf-${p.rttf?.profileId}` : `player-${p.id}`)
+
 export function RatingList() {
   const { me, cities } = useSession()
   const [params, setParams] = useSearchParams()
@@ -159,9 +161,9 @@ function RatingResults({ filterQuery, playerId }: { filterQuery: string; playerI
         const offset = requestOffset + items.length
         setState((current) => {
           const existing = current.data?.items ?? []
-          const seen = new Set(existing.map((player) => player.id))
+          const seen = new Set(existing.map(rowKey))
           return {
-            data: { total, items: [...existing, ...items.filter((player) => !seen.has(player.id))] },
+            data: { total, items: [...existing, ...items.filter((player) => !seen.has(rowKey(player)))] },
             error: null,
             requestOffset: null,
             nextOffset: items.length > 0 && offset < total ? offset : null,
@@ -206,10 +208,24 @@ function RatingResults({ filterQuery, playerId }: { filterQuery: string; playerI
                 </thead>
                 <tbody>
                   {data.items.map((p) => (
-                    <tr key={p.id} className={p.id === playerId ? 'is-me' : ''}>
+                    <tr key={rowKey(p)} className={p.id != null && p.id === playerId ? 'is-me' : ''}>
                       <td className="rank">{p.rank ?? '—'}</td>
                       <td>
-                        <Link to={`/players/${p.id}`}>{p.name}</Link>
+                        <span className="withava">
+                          <span>
+                            {p.id == null ? p.name : <Link to={`/players/${p.id}`}>{p.name}</Link>}
+                            {p.rttf && (
+                              <>
+                                {' '}
+                                {p.rttf.url ? (
+                                  <a className="chip" href={p.rttf.url} target="_blank" rel="noreferrer" title={t.r.rttfHint}>RTTF</a>
+                                ) : (
+                                  <span className="chip" title={t.r.rttfHint}>RTTF</span>
+                                )}
+                              </>
+                            )}
+                          </span>
+                        </span>
                       </td>
                       <td className="muted">{p.birthYear ?? '—'}</td>
                       <td className="muted">{p.city ?? '—'}</td>

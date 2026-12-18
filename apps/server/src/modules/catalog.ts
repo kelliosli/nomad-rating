@@ -6,6 +6,8 @@ import { ENTRY_OCCUPYING } from '@nomad/shared'
 import { db } from '../db/index.ts'
 import { handler } from '../http/errors.ts'
 import { parseQuery } from '../http/validate.ts'
+import { listedRatings } from '../rating/list.ts'
+import { ratingParams } from '../rating/service.ts'
 import { playerName } from './players.ts'
 
 export const catalogRouter = Router()
@@ -72,16 +74,7 @@ catalogRouter.get(
       if (city) q = q.where('ci.slug', '=', city)
       return q.orderBy('t.starts_at').limit(limit).execute()
     }
-    let top = db
-      .selectFrom('player_ratings as r')
-      .innerJoin('players as p', 'p.id', 'r.player_id')
-      .leftJoin('cities as ci', 'ci.id', 'p.city_id')
-      .select(['p.id', 'p.first_name', 'p.last_name', 'p.photo_url', 'ci.name_ru as city', 'r.rating'])
-      .where('r.kind', '=', 'singles')
-      .where('r.rating', 'is not', null)
-      // Spec 6.5: everyone with a rated match or an RTTF rating, on equal terms.
-      .where((eb) => eb.or([eb('r.rated_matches', '>', 0), eb('r.source', '=', 'rttf')]))
-    if (city) top = top.where('ci.slug', '=', city)
+    const top = db.selectFrom(listedRatings(await ratingParams(db), { kind: 'singles', city }).as('x')).select(['x.player_id', 'x.first_name', 'x.last_name', 'x.photo_url', 'x.city', 'x.rating'])
     let clubs = db
       .selectFrom('clubs as c')
       .innerJoin('cities as ci', 'ci.id', 'c.city_id')
@@ -92,14 +85,14 @@ catalogRouter.get(
     const [upcoming, live, topRows, clubRows] = await Promise.all([
       tournaments(['published', 'registration_closed'], 6),
       tournaments(['running'], 6),
-      top.orderBy('r.rating', 'desc').limit(10).execute(),
+      top.orderBy('x.rating', 'desc').orderBy('x.key').limit(10).execute(),
       clubs.orderBy('c.name').limit(12).execute(),
     ])
     const card = (t: (typeof upcoming)[number]) => ({ ...t, startsAt: t.starts_at, taken: Number(t.taken ?? 0) })
     res.json({
       upcoming: upcoming.filter((t) => t.starts_at > new Date(now.getTime() - 3 * 3600000)).map(card),
       live: live.map(card),
-      topPlayers: topRows.map((p, i) => ({ rank: i + 1, id: p.id, name: playerName(p), photoUrl: p.photo_url, city: p.city, rating: p.rating })),
+      topPlayers: topRows.map((p, i) => ({ rank: i + 1, id: p.player_id, name: playerName(p), photoUrl: p.photo_url, city: p.city, rating: p.rating })),
       clubsWithBooking: clubRows,
     })
   }),

@@ -1,6 +1,4 @@
-import { useState } from 'react'
 import { t } from '../i18n/index.ts'
-import { applyTheme, readTheme } from './theme.ts'
 import type { Theme } from './theme.ts'
 
 const SUN = (
@@ -11,13 +9,10 @@ const SUN = (
 )
 const MOON = <path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5Z" />
 
+export type ThemeControls = { theme: Theme; onChange: (theme: Theme) => void }
+
 /** Light / dark switch; the choice is kept per browser and applied before the first paint. */
-export function ThemeToggle() {
-  const [theme, setTheme] = useState<Theme>(readTheme)
-  const pick = (next: Theme) => {
-    applyTheme(next)
-    setTheme(next)
-  }
+export function ThemeToggle({ theme, onChange }: ThemeControls) {
   return (
     <div className="seg seg--icons" role="group" aria-label={t.common.theme}>
       {(
@@ -32,7 +27,7 @@ export function ThemeToggle() {
           aria-pressed={theme === value}
           aria-label={label}
           title={label}
-          onClick={() => pick(value)}
+          onClick={() => onChange(value)}
         >
           <svg
             width="15"

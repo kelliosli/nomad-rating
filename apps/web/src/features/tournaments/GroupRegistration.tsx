@@ -73,8 +73,10 @@ export function PairRegistration({ d, reload }: { d: TournamentDetail; reload: (
           {canRegister && !d.myEntry && (
             <>
               <h3>{t.pairReg.registerWithPartner}</h3>
-              <InvitationPlayerSearch actionLabel={t.teams.register} excluded={me.player ? [me.player.id] : []} disabled={busy}
-                onPick={(partnerId) => void run(() => api(`/tournaments/${d.id}/pair-entries`, { method: 'POST', json: { partnerId } }))} />
+              <p className="small muted">{t.pairReg.consentHint}</p>
+              <InvitationPlayerSearch actionLabel={(hasAccount) => (hasAccount ? t.teams.invite : t.teams.register)}
+                excluded={me.player ? [me.player.id] : []} disabled={busy}
+                onPick={(partnerId, hasAccount) => void run(() => api(hasAccount ? path : `/tournaments/${d.id}/pair-entries`, { method: 'POST', json: { partnerId } }))} />
             </>
           )}
           {d.myEntry && <p className="note note--ok">{d.myEntry.name} · {t.t.entryStatus[d.myEntry.status] ?? d.myEntry.status}</p>}

@@ -537,11 +537,18 @@
   background: var(--bar-bg);
   padding: 20px var(--gutter);
   display: flex;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
   color: var(--text-3);
   font-size: 12px;
+}
+
+.foot__controls {
+  display: flex;
+  align-items: center;
+  gap: 14px;
 }
 
 .button {
@@ -3066,6 +3073,10 @@
 .trow__seats {
   font-weight: 600;
   text-align: center;
+}
+.trow__seats .meter {
+  height: 3px;
+  background: var(--line);
 }
 .trow__fee {
   font-weight: 700;

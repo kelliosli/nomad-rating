@@ -23,7 +23,7 @@ import { useFullscreenLayout } from '../../app/layout.ts'
 import { useApi, useStored } from '../../app/hooks.ts'
 import { t } from '../../i18n/index.ts'
 import { Async } from '../../ui/kit.tsx'
-import { ThemeToggle } from '../../ui/ThemeToggle.tsx'
+import { ThemeToggle, type ThemeControls } from '../../ui/ThemeToggle.tsx'
 import { VIEW_AS_KEY } from '../admin/AdminTools.tsx'
 import './workspace.css'
 
@@ -66,6 +66,7 @@ function WorkspaceNavigation({
   onExit?: () => void
   toggle: ReactNode
 }) {
+  const themeControls = useOutletContext<ThemeControls>()
   return (
     <>
       <div className="club-workspace__controls">
@@ -105,7 +106,7 @@ function WorkspaceNavigation({
       </nav>
       <div className="club-workspace__bottom">
         <div className="club-workspace__theme">
-          <ThemeToggle />
+          <ThemeToggle {...themeControls} />
         </div>
         {can('organizer') && (
           <NavLink to="/manage/audit" className="club-workspace__link" title={t.helpers.audit} onClick={onNavigate}>

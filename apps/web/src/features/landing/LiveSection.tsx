@@ -96,9 +96,9 @@ export const LiveSection = forwardRef<HTMLElement>(function LiveSection(_props, 
             <h3 id="top-title">{m.landing.top10}</h3>
             <ol className="top">
               {(home?.topPlayers ?? []).map((p) => (
-                <li key={p.id}>
+                <li key={p.rank}>
                   <span className="top__rank">{String(p.rank).padStart(2, '0')}</span>
-                  <Link className="top__name" to={`/players/${p.id}`}>{p.name}</Link>
+                  {p.id == null ? <span className="top__name">{p.name}</span> : <Link className="top__name" to={`/players/${p.id}`}>{p.name}</Link>}
                   <span className="top__rating">{p.rating}</span>
                 </li>
               ))}

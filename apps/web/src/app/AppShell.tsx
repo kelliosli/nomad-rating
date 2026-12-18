@@ -4,6 +4,9 @@ import { Navigate } from 'react-router'
 import { Link, NavLink, Outlet, useLocation } from 'react-router'
 import { t } from '../i18n/index.ts'
 import { LangLinks, LangSelect } from '../ui/Lang.tsx'
+import { ThemeToggle, type ThemeControls } from '../ui/ThemeToggle.tsx'
+import { applyTheme, readTheme } from '../ui/theme.ts'
+import type { Theme } from '../ui/theme.ts'
 import { useSession } from './auth.tsx'
 import { UserMenu } from './UserMenu.tsx'
 import { NotificationBell } from '../features/notifications/Bell.tsx'
@@ -19,7 +22,13 @@ export function AppShell() {
   const workspace = useClubWorkspaceLayout()
   const showPublicChrome = !fullscreen && !workspace
   const [menu, setMenu] = useState(false)
+  const [theme, setTheme] = useState(readTheme)
   const activeClub = me.clubs.find((club) => club.id === me.activeClubId) ?? me.clubs[0]
+
+  function changeTheme(next: Theme) {
+    applyTheme(next)
+    setTheme(next)
+  }
 
   useEffect(() => {
     window.scrollTo(0, 0)
@@ -82,7 +91,7 @@ export function AppShell() {
                 </Link>
               )}
               {me.user ? (
-                <UserMenu />
+                <UserMenu theme={theme} onThemeChange={changeTheme} />
               ) : (
                 <Link className="button button--sm button--primary" to="/login">
                   {t.nav.login}
@@ -97,12 +106,15 @@ export function AppShell() {
           )}
         </header>
       )}
-      <Outlet key={me.user?.id ?? 0} />
+      <Outlet key={me.user?.id ?? 0} context={{ theme, onChange: changeTheme } satisfies ThemeControls} />
       {fullscreen && <DialogHost />}
       {showPublicChrome && (
         <footer className="foot">
           <span>© 2026 Nomad</span>
-          <LangLinks />
+          <div className="foot__controls">
+            <ThemeToggle theme={theme} onChange={changeTheme} />
+            <LangLinks />
+          </div>
         </footer>
       )}
     </div>

@@ -63,6 +63,8 @@ export async function registerPublicPair(trx: Trx, id: number, partnerId: number
   if (!publicRegistrationOpen(tournament, new Date())) throw conflict('entry.registration_closed')
   const roster: PlayerPair = [actor.playerId, partnerId]
   await assertEligiblePair(trx, tournament, roster)
+  const partner = await trx.selectFrom('players').select('user_id').where('id', '=', partnerId).executeTakeFirstOrThrow()
+  if (partner.user_id != null) throw conflict('entry.pair_invitation_required')
   const team = await createCategoryPair(trx, id, roster, actor.playerId, actor.userId)
   const entry = await registerTeam(trx, id, team.id, actor, { categoryPair: true })
   return { tournament, entry, pairName: team.name }
